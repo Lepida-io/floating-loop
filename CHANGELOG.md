@@ -5,6 +5,15 @@ All notable changes to `floating-loop` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-02
+
+### Fixed
+- **Swarm branch safety & integration (`scripts/workflows/floating_swarm.py`)**: Enforced assigned `floating-loop/worker-*` branch names before deletion so rogue worker outputs can never delete `main` or the feature branch; skipped `.gitignore`d files (such as `progress.txt`) during state commits; handled external `prd_path` values and mismatched LLM `storyId`s without crashing; added configurable `verify_timeout` (default `300s`) around post-merge verification.
+- **Workspace fingerprinting (`scripts/loop_core.py`)**: Switched `git status` to `-c core.quotePath=false -uall` so edits inside newly created untracked directories count as progress and do not falsely trip the circuit breaker.
+- **External CLI runner (`scripts/floating-loop.sh`)**: Restored the working tree and cleaned untracked artifacts on crashed or reverted autoresearch turns; fixed literal `\n` in verify-failure feedback; reset error streaks across PRD story transitions; sanitized newlines before `IFS=$'\x1f' read`; added clean error handling for missing CLI option values.
+- **Active-loop guard (`scripts/guard-hook.py`)**: Blocked `rm -rf ${HOME}` / `"${HOME}"` variants and IDE file-edit tool names (`write_to_file`, `replace_file_content`, `multi_replace_file_content`) targeting `.floating-loop/sessions/`.
+- **Schema & docs**: Fixed the 404 `$id` URL in `schemas/prd.schema.json`, replaced the retired `gemini-3.8-flash-low` example in `README.md` and `tests/test_e2e_live.sh` with `gemini-4-neon-low`, parameterized `README.md` Quickstart paths with `$LOOP_ROOT` for installed plugins, documented `takeover` in `CONTRIBUTING.md`, and added `bash -n` shell syntax checks to `tests/run_all.sh`.
+
 ## [0.1.1] - 2026-11-26
 
 ### Fixed
