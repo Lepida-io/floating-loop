@@ -76,6 +76,14 @@ MODEL ROUTING & SAFETY:
 EOF
 }
 
+require_arg() {
+  if [[ "$2" -lt 2 ]]; then
+    echo "Error: Option '$1' requires a value." >&2
+    usage >&2
+    exit 1
+  fi
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h|--help)
@@ -83,43 +91,43 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     --mode)
-      MODE="$2"; shift 2 ;;
+      require_arg "$1" "$#"; MODE="$2"; shift 2 ;;
     --cwd)
-      WORK_DIR="$2"; shift 2 ;;
+      require_arg "$1" "$#"; WORK_DIR="$2"; shift 2 ;;
     --prd)
-      PRD_FILE="$2"; shift 2 ;;
+      require_arg "$1" "$#"; PRD_FILE="$2"; shift 2 ;;
     --prompt-file)
-      PROMPT_FILE="$2"; shift 2 ;;
+      require_arg "$1" "$#"; PROMPT_FILE="$2"; shift 2 ;;
     --goal)
-      GOAL_TEXT="$2"; shift 2 ;;
+      require_arg "$1" "$#"; GOAL_TEXT="$2"; shift 2 ;;
     --max-iterations)
-      MAX_ITERATIONS="$2"; shift 2 ;;
+      require_arg "$1" "$#"; MAX_ITERATIONS="$2"; shift 2 ;;
     --completion-promise)
-      COMPLETION_PROMISE="$2"; shift 2 ;;
+      require_arg "$1" "$#"; COMPLETION_PROMISE="$2"; shift 2 ;;
     --verify-cmd)
-      VERIFY_CMD="$2"; shift 2 ;;
+      require_arg "$1" "$#"; VERIFY_CMD="$2"; shift 2 ;;
     --metric-cmd)
-      METRIC_CMD="$2"; shift 2 ;;
+      require_arg "$1" "$#"; METRIC_CMD="$2"; shift 2 ;;
     --direction)
-      DIRECTION="$2"; shift 2 ;;
+      require_arg "$1" "$#"; DIRECTION="$2"; shift 2 ;;
     --model)
-      MODEL="$2"; MODEL_EXPLICIT=1; shift 2 ;;
+      require_arg "$1" "$#"; MODEL="$2"; MODEL_EXPLICIT=1; shift 2 ;;
     --effort)
-      EFFORT="$2"; shift 2 ;;
+      require_arg "$1" "$#"; EFFORT="$2"; shift 2 ;;
     --escalate-model)
-      ESCALATE_MODEL="$2"; shift 2 ;;
+      require_arg "$1" "$#"; ESCALATE_MODEL="$2"; shift 2 ;;
     --escalate-effort)
-      ESCALATE_EFFORT="$2"; shift 2 ;;
+      require_arg "$1" "$#"; ESCALATE_EFFORT="$2"; shift 2 ;;
     --no-cascade)
       NO_CASCADE=1; shift ;;
     --print-timeout)
-      PRINT_TIMEOUT="$2"; shift 2 ;;
+      require_arg "$1" "$#"; PRINT_TIMEOUT="$2"; shift 2 ;;
     --cb-threshold)
-      CB_THRESHOLD="$2"; shift 2 ;;
+      require_arg "$1" "$#"; CB_THRESHOLD="$2"; shift 2 ;;
     --sleep)
-      SLEEP_SEC="$2"; shift 2 ;;
+      require_arg "$1" "$#"; SLEEP_SEC="$2"; shift 2 ;;
     --agy-bin)
-      AGY_BIN="$2"; shift 2 ;;
+      require_arg "$1" "$#"; AGY_BIN="$2"; shift 2 ;;
     --dry-run)
       DRY_RUN=1; shift ;;
     *)
@@ -285,21 +293,23 @@ run_prd_mode() {
 import json, sys
 d = json.load(open(sys.argv[1]))
 st = d.get("story") or {}
+def clean(v):
+    return str(v).replace("\r", " ").replace("\n", " ").replace("\x1f", " ")
 fields = [
     "true" if d.get("allPassed") else "false",
-    str(d.get("passedCount", 0)),
-    str(d.get("total", 0)),
-    str(d.get("branchName") or ""),
-    str(d.get("verifyCommand") or ""),
-    str(d.get("defaultModel") or ""),
-    str(d.get("defaultEffort") or ""),
-    str(st.get("id") or ""),
-    str(st.get("title") or ""),
-    str(st.get("hat") or "implementer"),
-    str(st.get("model") or ""),
-    str(st.get("effort") or ""),
-    str(st.get("verifyCommand") or ""),
-    str(d.get("blockedCount", 0)),
+    clean(d.get("passedCount", 0)),
+    clean(d.get("total", 0)),
+    clean(d.get("branchName") or ""),
+    clean(d.get("verifyCommand") or ""),
+    clean(d.get("defaultModel") or ""),
+    clean(d.get("defaultEffort") or ""),
+    clean(st.get("id") or ""),
+    clean(st.get("title") or ""),
+    clean(st.get("hat") or "implementer"),
+    clean(st.get("model") or ""),
+    clean(st.get("effort") or ""),
+    clean(st.get("verifyCommand") or ""),
+    clean(d.get("blockedCount", 0)),
 ]
 print("\x1f".join(fields))
 ' "$next_json")"
@@ -325,6 +335,8 @@ print("\x1f".join(fields))
       last_story_id="$story_id"
       story_retry=0
       retry_backpressure=""
+      same_err_streak=0
+      last_err_hash=""
     fi
 
     local eff_model="${story_model:-${prd_model:-$MODEL}}"
@@ -699,6 +711,18 @@ $err_tail"
   exit 1
 }
 
+revert_autoresearch_to() {
+  local target_sha="$1"
+  if [[ -f "$RESULTS_FILE" ]]; then
+    cp "$RESULTS_FILE" "$TMP_DIR/results.tsv.bak"
+  fi
+  git reset --hard "$target_sha" >/dev/null
+  git clean -fd -e results.tsv -e .floating-loop >/dev/null 2>&1 || true
+  if [[ -f "$TMP_DIR/results.tsv.bak" ]]; then
+    cp "$TMP_DIR/results.tsv.bak" "$RESULTS_FILE"
+  fi
+}
+
 # ---------------------------------------------------------------------------
 # MODE 3: Autoresearch Scientific Keep-or-Revert Loop
 # ---------------------------------------------------------------------------
@@ -802,8 +826,9 @@ run_autoresearch_mode() {
     local agy_rc=0
     run_agy_turn "$prompt_tmp" "$MODEL" "$EFFORT" "$out_file" || agy_rc=$?
     if [[ "$agy_rc" -ne 0 ]]; then
+      revert_autoresearch_to "$before_sha"
       cli_fail_streak=$((cli_fail_streak + 1))
-      echo "[autoresearch] Warning: $AGY_BIN exited with status $agy_rc (streak=$cli_fail_streak)." >&2
+      echo "[autoresearch] Warning: $AGY_BIN exited with status $agy_rc (streak=$cli_fail_streak) — restored $before_sha." >&2
       if [[ "$cli_fail_streak" -ge 3 ]]; then
         echo "[autoresearch] Circuit breaker OPEN: $AGY_BIN failed $cli_fail_streak consecutive times." >&2
         exit 2
@@ -846,13 +871,12 @@ run_autoresearch_mode() {
           local vtail
           vtail="$(tail -c 2000 "$vlog" || true)"
           echo "[autoresearch] Verify FAILED — reverting $cand_short -> $(git rev-parse --short "$before_sha")"
-          cp "$RESULTS_FILE" "$TMP_DIR/results.tsv.bak"
-          git reset --hard "$before_sha" >/dev/null
-          cp "$TMP_DIR/results.tsv.bak" "$RESULTS_FILE"
+          revert_autoresearch_to "$before_sha"
           no_improve_streak=$((no_improve_streak + 1))
           printf "%d\t%s\t%s\tNA\t%s\trevert_verify\t%s\n" \
             "$i" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$cand_short" "$best_metric" "$cand_subject" >> "$RESULTS_FILE"
-          last_note="Candidate $cand_short ($cand_subject) failed verification and was reverted:\n$vtail"
+          last_note="Candidate $cand_short ($cand_subject) failed verification and was reverted:
+$vtail"
         fi
       fi
 
@@ -886,9 +910,7 @@ print(
             last_note="Kept $cand_short ($cand_subject): improved metric to $best_metric."
           else
             echo "[autoresearch] REVERT $cand_short: got $new_val (best remains $best_metric)"
-            cp "$RESULTS_FILE" "$TMP_DIR/results.tsv.bak"
-            git reset --hard "$before_sha" >/dev/null
-            cp "$TMP_DIR/results.tsv.bak" "$RESULTS_FILE"
+            revert_autoresearch_to "$before_sha"
             no_improve_streak=$((no_improve_streak + 1))
             printf "%d\t%s\t%s\t%s\t%s\trevert\t%s\n" \
               "$i" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$cand_short" "$new_val" "$best_metric" "$cand_subject" >> "$RESULTS_FILE"
@@ -896,9 +918,7 @@ print(
           fi
         else
           echo "[autoresearch] Metric command errored — reverting $cand_short"
-          cp "$RESULTS_FILE" "$TMP_DIR/results.tsv.bak"
-          git reset --hard "$before_sha" >/dev/null
-          cp "$TMP_DIR/results.tsv.bak" "$RESULTS_FILE"
+          revert_autoresearch_to "$before_sha"
           no_improve_streak=$((no_improve_streak + 1))
           printf "%d\t%s\t%s\tERR\t%s\trevert_metric_err\t%s\n" \
             "$i" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$cand_short" "$best_metric" "$cand_subject" >> "$RESULTS_FILE"

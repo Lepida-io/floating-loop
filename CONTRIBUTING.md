@@ -9,7 +9,7 @@ The repository root **is** the Antigravity plugin (`plugin.json`, `hooks.json`, 
 - `scripts/loop_core.py` — Stdlib-only Python 3 shared control plane (session store, Antigravity `transcript.jsonl` + `transcript_full.jsonl` parser, workspace fingerprinting, 3-state circuit breaker, PRD validator, Kahn DAG cycle checker, wave scheduler, metric evaluator).
 - `scripts/stop-hook.py` — Antigravity `Stop` hook (camelCase stdin -> `{"decision": "continue", "reason": "..."}`, Dual-Gate `verifyCmd`, context-token ceiling, circuit breaker).
 - `scripts/guard-hook.py` — Active-loop `PreToolUse` safety guard (empty stdout passthrough outside active loops or on safe tools; only emits `{"decision": "deny", ...}` on blocked calls because Antigravity treats `{}` without `decision` as DENY).
-- `scripts/loop-ctl.py` — CLI controller for `start`, `status`, `cancel`, `reset-cb`, `validate-prd`, `next-story`, `next-wave`, `mark-story`, `archive-check`, `fingerprint`, `eval-metric`, `escalate-effort`.
+- `scripts/loop-ctl.py` — CLI controller for `start`, `status`, `cancel`, `reset-cb`, `takeover`, `validate-prd`, `next-story`, `next-wave`, `mark-story`, `archive-check`, `fingerprint`, `eval-metric`, `escalate-effort`.
 - `scripts/floating-loop.sh` — Portable bash 3.2+ fresh-context `agy -p --dangerously-skip-permissions` runner (`prd`, `prompt`, and `autoresearch` keep-or-revert modes).
 - `scripts/workflows/floating_swarm.py` — Self-contained Antigravity `run_workflow` script (parallel `workspace="share"` DAG waves + Adversarial Verifier + post-merge backpressure).
 - `skills/` — Four native plugin skills: `floating-loop`, `floating-swarm`, `prd`, `prd-to-loop`.

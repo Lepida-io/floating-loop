@@ -716,6 +716,183 @@ class TestFloatingSwarmWorkflow(unittest.TestCase):
         self.assertEqual(verifier_calls, 1)
         self.assertTrue((self.repo / "honest.txt").is_file())
 
+    def test_rogue_worker_returning_main_branch_and_mismatched_story_id_never_deletes_main(self) -> None:
+        prd = {
+            "project": "BranchSafetyDemo",
+            "branchName": "floating-loop/branch-safety",
+            "description": "Worker returns main branch and mismatched storyId",
+            "userStories": [
+                {
+                    "id": "US-001",
+                    "title": "Safe story",
+                    "description": "Create safe.txt",
+                    "acceptanceCriteria": ["safe.txt exists"],
+                    "priority": 1,
+                    "dependsOn": [],
+                    "passes": False,
+                }
+            ],
+        }
+        self._write_and_commit_prd(prd)
+        attempts = {"US-001": 0}
+
+        def handler(meta: Dict[str, Any], cwd: Path) -> Dict[str, Any]:
+            sid = parse_story_id(meta["prompt"])
+            if meta["role"].startswith("Implement "):
+                attempts[sid] += 1
+                wbranch, base_sha = parse_branch_and_base(meta["prompt"])
+                if attempts[sid] == 1:
+                    # Rogue worker returns main branch & wrong storyId without checking out worker branch
+                    return {
+                        "storyId": "HALLUCINATED-999",
+                        "branch": "main",
+                        "commitSha": base_sha,
+                        "summary": "Oops returned main",
+                        "filesChanged": [],
+                        "checksRun": [],
+                        "selfVerified": True,
+                    }
+                git(cwd, "checkout", "-B", wbranch, base_sha)
+                (cwd / "safe.txt").write_text("safe\n", encoding="utf-8")
+                git(cwd, "add", "safe.txt")
+                git(cwd, "commit", "-m", "feat: safe")
+                return {
+                    "storyId": "TYPO-ID",
+                    "branch": wbranch,
+                    "commitSha": git(cwd, "rev-parse", "HEAD").stdout.strip(),
+                    "summary": "Created safe.txt",
+                    "filesChanged": ["safe.txt"],
+                    "checksRun": [],
+                    "selfVerified": True,
+                }
+            # Verifier also returns a mismatched storyId -> must still map positionally without KeyError
+            return {
+                "storyId": "WRONG-VERIFIER-ID",
+                "approved": True,
+                "summary": "Verified",
+                "findings": [],
+                "missingCriteria": [],
+            }
+
+        result, _, _ = run_swarm_script(self.repo, {"max_retries_per_story": 2, "max_waves": 4}, handler)
+        self.assertTrue(result["allPassed"])
+        # Critical assertion: `main` branch MUST still exist!
+        main_check = git(self.repo, "show-ref", "--verify", "--quiet", "refs/heads/main", check=False)
+        self.assertEqual(main_check.returncode, 0, "main branch must NEVER be deleted by worker rejection!")
+        self.assertTrue((self.repo / "safe.txt").is_file())
+
+    def test_gitignored_progress_txt_does_not_crash_swarm_commit(self) -> None:
+        (self.repo / ".gitignore").write_text("progress.txt\n", encoding="utf-8")
+        git(self.repo, "add", ".gitignore")
+        git(self.repo, "commit", "-m", "chore: ignore progress.txt")
+
+        prd = {
+            "project": "GitignoreDemo",
+            "branchName": "floating-loop/gitignore",
+            "description": "progress.txt is gitignored",
+            "userStories": [
+                {
+                    "id": "US-001",
+                    "title": "Add file",
+                    "description": "Create ok.txt",
+                    "acceptanceCriteria": ["ok.txt exists"],
+                    "priority": 1,
+                    "dependsOn": [],
+                    "passes": False,
+                }
+            ],
+        }
+        self._write_and_commit_prd(prd)
+
+        def handler(meta: Dict[str, Any], cwd: Path) -> Dict[str, Any]:
+            sid = parse_story_id(meta["prompt"])
+            if meta["role"].startswith("Implement "):
+                wbranch, base_sha = parse_branch_and_base(meta["prompt"])
+                git(cwd, "checkout", "-B", wbranch, base_sha)
+                (cwd / "ok.txt").write_text("ok\n", encoding="utf-8")
+                git(cwd, "add", "ok.txt")
+                git(cwd, "commit", "-m", "feat: ok")
+                return {
+                    "storyId": sid,
+                    "branch": wbranch,
+                    "commitSha": git(cwd, "rev-parse", "HEAD").stdout.strip(),
+                    "summary": "Added ok.txt",
+                    "filesChanged": ["ok.txt"],
+                    "checksRun": [],
+                    "selfVerified": True,
+                }
+            return {
+                "storyId": sid,
+                "approved": True,
+                "summary": "Verified",
+                "findings": [],
+                "missingCriteria": [],
+            }
+
+        result, _, _ = run_swarm_script(self.repo, {"max_waves": 3}, handler)
+        self.assertTrue(result["allPassed"])
+        self.assertTrue((self.repo / "ok.txt").is_file())
+        self.assertTrue((self.repo / "progress.txt").is_file())
+
+    def test_post_merge_verify_timeout_reverts_merge_and_retries(self) -> None:
+        prd = {
+            "project": "TimeoutDemo",
+            "branchName": "floating-loop/timeout",
+            "description": "Post-merge verifyCommand times out on attempt 1",
+            "verifyCommand": "python3 check.py",
+            "userStories": [
+                {
+                    "id": "US-001",
+                    "title": "Fast check",
+                    "description": "Create fast check.py",
+                    "acceptanceCriteria": ["check.py exits quickly"],
+                    "priority": 1,
+                    "dependsOn": [],
+                    "passes": False,
+                }
+            ],
+        }
+        self._write_and_commit_prd(prd)
+        attempts = {"US-001": 0}
+
+        def handler(meta: Dict[str, Any], cwd: Path) -> Dict[str, Any]:
+            sid = parse_story_id(meta["prompt"])
+            if meta["role"].startswith("Implement "):
+                attempts[sid] += 1
+                wbranch, base_sha = parse_branch_and_base(meta["prompt"])
+                git(cwd, "checkout", "-B", wbranch, base_sha)
+                if attempts[sid] == 1:
+                    (cwd / "check.py").write_text("import time; time.sleep(5)\n", encoding="utf-8")
+                else:
+                    self.assertIn("timed out", meta["prompt"])
+                    (cwd / "check.py").write_text("print('fast ok')\n", encoding="utf-8")
+                git(cwd, "add", "check.py")
+                git(cwd, "commit", "-m", f"feat: attempt {attempts[sid]}")
+                return {
+                    "storyId": sid,
+                    "branch": wbranch,
+                    "commitSha": git(cwd, "rev-parse", "HEAD").stdout.strip(),
+                    "summary": f"Attempt {attempts[sid]}",
+                    "filesChanged": ["check.py"],
+                    "checksRun": [],
+                    "selfVerified": True,
+                }
+            return {
+                "storyId": sid,
+                "approved": True,
+                "summary": "Approved",
+                "findings": [],
+                "missingCriteria": [],
+            }
+
+        result, logs, _ = run_swarm_script(
+            self.repo,
+            {"verify_timeout": 1, "max_retries_per_story": 2, "max_waves": 4},
+            handler,
+        )
+        self.assertTrue(result["allPassed"])
+        self.assertTrue(any("POST-MERGE VERIFY TIMED OUT" in line for line in logs))
+
 
 if __name__ == "__main__":
     unittest.main()

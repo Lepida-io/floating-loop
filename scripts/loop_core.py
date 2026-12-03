@@ -365,7 +365,7 @@ def compute_workspace_fingerprint(cwd: str | Path) -> str:
             ":(exclude)progress.txt",
             ":(exclude)results.tsv",
         ]
-        status = _run_git(root, ["status", "--porcelain=v1", *pathspec]) or ""
+        status = _run_git(root, ["-c", "core.quotePath=false", "status", "--porcelain=v1", "-uall", *pathspec]) or ""
         diff_wt = _run_git(root, ["diff", *pathspec]) or ""
         diff_idx = _run_git(root, ["diff", "--cached", *pathspec]) or ""
         hasher.update(b"STATUS:\n")

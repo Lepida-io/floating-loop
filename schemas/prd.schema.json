@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/floating-loop/schemas/prd.schema.json",
+  "$id": "https://raw.githubusercontent.com/Lepida-io/floating-loop/main/schemas/prd.schema.json",
   "title": "Floating Loop PRD Task List",
   "description": "Structured dependency-aware user story backlog for Floating Loop autonomous execution.",
   "type": "object",

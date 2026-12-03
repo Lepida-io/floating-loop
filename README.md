@@ -92,12 +92,14 @@ agy plugin list
 
 ## Quickstart
 
+> **Using an installed plugin?** Ask `agy` in natural language to invoke the bundled `prd`, `prd-to-loop`, `floating-loop`, or `floating-swarm` skills directly — or set `LOOP_ROOT="${HOME}/.gemini/config/plugins/floating-loop"` (use `LOOP_ROOT="."` in a local clone) to run the CLI scripts below from any project directory.
+
 ### 1. Author a PRD & Convert to `prd.json`
 Inside `agy`, ask Antigravity to use the `prd` skill to plan your feature (`tasks/prd-<feature>.md`), then run `prd-to-loop` to produce a validated, dependency-tagged `prd.json`.
 
 ### 2. In-Session `Stop` Hook Loop (Mode A)
 ```bash
-python3 scripts/loop-ctl.py start \
+python3 "$LOOP_ROOT/scripts/loop-ctl.py" start \
   --cwd "$(pwd)" \
   --conversation-id "<your-conversation-id>" \
   --max-iterations 15 \
@@ -107,18 +109,18 @@ python3 scripts/loop-ctl.py start \
 ```
 Monitor, reset, or stop at any time:
 ```bash
-python3 scripts/loop-ctl.py status --cwd "$(pwd)"
-python3 scripts/loop-ctl.py cancel --cwd "$(pwd)"
-python3 scripts/loop-ctl.py reset-cb --cwd "$(pwd)"
+python3 "$LOOP_ROOT/scripts/loop-ctl.py" status --cwd "$(pwd)"
+python3 "$LOOP_ROOT/scripts/loop-ctl.py" cancel --cwd "$(pwd)"
+python3 "$LOOP_ROOT/scripts/loop-ctl.py" reset-cb --cwd "$(pwd)"
 ```
 
 ### 3. External Fresh-Context CLI Loop (Mode B — Zero Context Rot)
 ```bash
 # Preview assembled prompt & command without side effects
-./scripts/floating-loop.sh --mode prd --prd examples/prd.json.example --dry-run
+"$LOOP_ROOT/scripts/floating-loop.sh" --mode prd --prd "$LOOP_ROOT/examples/prd.json.example" --dry-run
 
 # Run overnight PRD loop (auto-escalates model/effort on verification failure)
-./scripts/floating-loop.sh \
+"$LOOP_ROOT/scripts/floating-loop.sh" \
   --mode prd \
   --prd prd.json \
   --max-iterations 20 \
@@ -127,7 +129,7 @@ python3 scripts/loop-ctl.py reset-cb --cwd "$(pwd)"
 
 ### 4. Autoresearch Keep-or-Revert Loop (Metric Optimization)
 ```bash
-./scripts/floating-loop.sh \
+"$LOOP_ROOT/scripts/floating-loop.sh" \
   --mode autoresearch \
   --goal "Minimize JSON parser p95 latency" \
   --metric-cmd "python3 bench/p95.py" \
@@ -140,7 +142,7 @@ Improvements are kept and logged to `results.tsv`; regressions or broken tests a
 ### 5. Mid-Run Takeover from Upstream Ralph Loops
 Resume an in-progress `claude-ralph-loop` (`.claude/ralph-loop.local.md`) or `snarktank/ralph` (`prd.json` + `progress.txt`) run directly in Antigravity:
 ```bash
-python3 scripts/loop-ctl.py takeover \
+python3 "$LOOP_ROOT/scripts/loop-ctl.py" takeover \
   --cwd "$(pwd)" \
   --verify-cmd "npm run typecheck && npm test"
 ```
@@ -205,7 +207,7 @@ bash tests/run_all.sh
 Live end-to-end tests against the real `agy` CLI (Stop hook + Dual-Gate, external PRD loop, and Autoresearch keep-or-revert):
 
 ```bash
-bash tests/test_e2e_live.sh --model gemini-3.8-flash-low
+bash tests/test_e2e_live.sh --model gemini-4-neon-low
 ```
 
 ---

@@ -123,6 +123,7 @@ class TestLoopCoreAndCtl(unittest.TestCase):
     def test_prd_schema_file_is_valid_json(self) -> None:
         schema = json.loads((REPO_ROOT / "schemas" / "prd.schema.json").read_text(encoding="utf-8"))
         self.assertEqual(schema["type"], "object")
+        self.assertIn("Lepida-io/floating-loop", schema["$id"])
         self.assertIn("userStories", schema["required"])
         story_props = schema["properties"]["userStories"]["items"]["properties"]
         for expected in ("dependsOn", "verifyCommand", "hat", "model", "effort", "filesHint"):

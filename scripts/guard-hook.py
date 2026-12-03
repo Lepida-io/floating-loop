@@ -38,7 +38,7 @@ CATASTROPHIC_RM_RE = re.compile(
     r"(?:^|[;&|]\s*)(?:sudo\s+)?rm\s+"
     r"(?:(?:-[a-zA-Z]+|--recursive|--force|--no-preserve-root)\s+)*"
     r"(?:--\s+)?"
-    r"(?:/(?:\*|\s|$)|~(?:/|\*|\s|$)|\"?\$HOME\"?(?:/|\*|\s|$))"
+    r"(?:/(?:\*|\s|$)|~(?:/|\*|\s|$)|\"?(?:\$HOME|\$\{HOME\})\"?(?:/|\*|\s|$))"
 )
 RM_RECURSIVE_OR_FORCE_RE = re.compile(r"(?:^|[;&|]\s*)(?:sudo\s+)?rm\s+[^\n;&|]*(?:-[a-zA-Z]*[rR]|--recursive)")
 FORCE_PUSH_RE = re.compile(r"\bgit\s+push\b[^\n;&|]*(?:\s--force\b|\s-f\b)")
@@ -131,8 +131,8 @@ def main() -> int:
     if state is None:
         return 0
 
-    if tool_name in {"edit_file", "write_file"}:
-        target = str(args.get("Path") or args.get("path") or "")
+    if tool_name in {"edit_file", "write_file", "write_to_file", "replace_file_content", "multi_replace_file_content"}:
+        target = str(args.get("Path") or args.get("path") or args.get("TargetFile") or "")
         if is_session_state_path(target, cwd):
             return deny(
                 "Floating Loop Guard: Direct edits to .floating-loop/sessions/ state files are blocked "

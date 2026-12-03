@@ -84,6 +84,10 @@ class TestGuardHook(unittest.TestCase):
         ok = run_guard(self._payload("conv-guard", "write_file", {"Path": str(self.ws / "app.py")}))
         self.assertIsNone(ok)
 
+        # IDE-style file edit tools (TargetFile) targeting sessions dir are also denied
+        out_ide = run_guard(self._payload("conv-guard", "write_to_file", {"TargetFile": target}))
+        self.assertEqual(out_ide.get("decision"), "deny")
+
     def test_blocks_catastrophic_rm_variants_and_force_push(self) -> None:
         self._start_loop("conv-guard")
         for bad_cmd in (
@@ -94,6 +98,8 @@ class TestGuardHook(unittest.TestCase):
             "sudo rm -rf /",
             "rm -fr ~/",
             "rm -rf $HOME",
+            "rm -rf ${HOME}",
+            'rm -rf "${HOME}"',
             "git push origin main --force",
             "git push -f origin feat",
         ):

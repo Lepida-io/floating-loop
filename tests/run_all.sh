@@ -12,7 +12,7 @@ echo "=== 1/4: Antigravity Strict Plugin Validation ==="
 agy plugin validate . --strict
 
 echo ""
-echo "=== 2/4: Python Syntax & Bytecode Check ==="
+echo "=== 2/4: Python & Shell Syntax Check ==="
 python3 -m py_compile scripts/loop_core.py scripts/stop-hook.py scripts/guard-hook.py scripts/loop-ctl.py
 python3 - <<'EOF'
 import ast
@@ -27,6 +27,7 @@ compile(
 )
 print(f"{path} compiled with top-level await")
 EOF
+bash -n scripts/floating-loop.sh tests/run_all.sh tests/test_external_loop.sh tests/test_e2e_live.sh
 echo "OK"
 
 echo ""

@@ -9,7 +9,7 @@
 #   E2E 3: Real `scripts/floating-loop.sh --mode autoresearch` (O(n^2) -> O(n) keep-or-revert)
 #
 # Usage:
-#   bash tests/test_e2e_live.sh [--model gemini-3.8-flash-low] [--timeout 120s]
+#   bash tests/test_e2e_live.sh [--model gemini-4-neon-low] [--timeout 120s]
 
 set -euo pipefail
 

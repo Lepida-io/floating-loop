@@ -326,6 +326,19 @@ class TestStopHook(unittest.TestCase):
         self.assertEqual(out3["decision"], "continue")
         self.assertNotIn("HALF_OPEN", out3["reason"])
 
+        # Creating and then editing files inside a NEW untracked subdirectory must also count as progress!
+        sub = self.ws / "newpkg"
+        sub.mkdir()
+        (sub / "mod.py").write_text("x = 1\n", encoding="utf-8")
+        r4 = run_stop_hook(self._base_payload(cid="conv-git"))
+        self.assertNotIn("HALF_OPEN", json.loads(r4.stdout)["reason"])
+
+        (sub / "mod.py").write_text("x = 2\n", encoding="utf-8")
+        r5 = run_stop_hook(self._base_payload(cid="conv-git"))
+        out5 = json.loads(r5.stdout)
+        self.assertEqual(out5["decision"], "continue")
+        self.assertNotIn("HALF_OPEN", out5["reason"])
+
     def test_same_error_circuit_breaker_trips_even_with_file_churn(self) -> None:
         self._start_loop(
             cid="conv-same-err",

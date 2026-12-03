@@ -619,4 +619,70 @@ PCRASH_RC=0
 [[ "$PCRASH_RC" -eq 2 ]] || fail "Prompt mode CLI crash CB expected exit 2, got $PCRASH_RC"
 pass "Test 11: Autoresearch read-only dry-run, dirty-tree protection, and CLI crash circuit breakers"
 
+# ---------------------------------------------------------------------------
+# Test 12: Autoresearch crash/revert cleans partial edits & untracked files + CLI missing-arg error
+# ---------------------------------------------------------------------------
+REPO12="$TMP_ROOT/repo-auto-clean"
+init_git_repo "$REPO12"
+echo "100" > "$REPO12/m.txt"
+echo "ok" > "$REPO12/keep.txt"
+git -C "$REPO12" add m.txt keep.txt
+git -C "$REPO12" commit -q -m "baseline"
+
+MOCK_DIRTY_CRASH="$TMP_ROOT/mock-dirty-crash.sh"
+cat > "$MOCK_DIRTY_CRASH" << EOF
+#!/usr/bin/env bash
+set -euo pipefail
+source "$TMP_ROOT/extract-prompt.sh"
+COUNT_FILE="$TMP_ROOT/clean-count"
+N=0
+[[ -f "\$COUNT_FILE" ]] && N="\$(cat "\$COUNT_FILE")"
+N=\$((N + 1))
+echo "\$N" > "\$COUNT_FILE"
+
+if [[ "\$N" -eq 1 ]]; then
+  # Crashed turn leaves BOTH dirty tracked edit AND untracked junk file before exiting non-zero
+  echo "999" > m.txt
+  echo "junk" > junk_crash.tmp
+  exit 17
+elif [[ "\$N" -eq 2 ]]; then
+  # Verify crashed turn was completely reverted (no junk file, m.txt back to 100)
+  [[ ! -e junk_crash.tmp ]] || { echo "junk_crash.tmp leaked from crashed iter!" >&2; exit 9; }
+  [[ "\$(cat m.txt)" == "100" ]] || { echo "dirty m.txt leaked from crashed iter!" >&2; exit 9; }
+  # Now break verify and drop an untracked file to test verify-revert cleanup + newline formatting
+  echo "40" > m.txt
+  rm -f keep.txt
+  echo "junk2" > junk_verify.tmp
+  git add m.txt keep.txt && git commit -q -m "exp: breaks verify"
+elif [[ "\$N" -eq 3 ]]; then
+  [[ ! -e junk_verify.tmp ]] || { echo "junk_verify.tmp leaked after verify revert!" >&2; exit 9; }
+  ! echo "\$PROMPT_IN" | grep -Fq 'was reverted:\n' || { echo "Literal backslash-n found in last_note!" >&2; exit 9; }
+  echo "50" > m.txt
+  git add m.txt && git commit -q -m "exp: clean win 50"
+fi
+EOF
+chmod +x "$MOCK_DIRTY_CRASH"
+
+"$RUNNER" \
+  --mode autoresearch \
+  --cwd "$REPO12" \
+  --metric-cmd "cat m.txt" \
+  --direction minimize \
+  --verify-cmd "test -f keep.txt || { echo 'MISSING_KEEP'; exit 1; }" \
+  --max-iterations 3 \
+  --cb-threshold 5 \
+  --sleep 0 \
+  --agy-bin "$MOCK_DIRTY_CRASH" >/dev/null
+
+[[ "$(cat "$REPO12/m.txt")" == "50" ]] || fail "Expected clean win 50 after crash & verify revert"
+[[ ! -e "$REPO12/junk_crash.tmp" && ! -e "$REPO12/junk_verify.tmp" ]] || fail "Expected zero leftover untracked junk files"
+
+# Missing option argument must fail cleanly with readable message (not bash unbound variable)
+MISS_OUT=""
+MISS_RC=0
+MISS_OUT="$("$RUNNER" --model 2>&1)" || MISS_RC=$?
+[[ "$MISS_RC" -eq 1 ]] || fail "Expected exit 1 on missing --model value, got $MISS_RC"
+echo "$MISS_OUT" | grep -q "requires a value" || fail "Expected clean missing-arg error, got: $MISS_OUT"
+pass "Test 12: Autoresearch crash/revert untracked cleanup, real-newline feedback, and missing-arg guard"
+
 echo "ALL EXTERNAL LOOP INTEGRATION TESTS PASSED!"

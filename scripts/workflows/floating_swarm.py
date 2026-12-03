@@ -79,6 +79,31 @@ def _slug(value: str) -> str:
     return re.sub(r"[^a-zA-Z0-9._-]+", "-", value.strip()).strip("-") or "story"
 
 
+def _safe_delete_worker_branch(cwd: Path, branch: str, expected_branch: str, feature_branch: str) -> None:
+    """Delete a temporary worker branch only when it matches the expected worker ref."""
+    if (
+        not branch
+        or branch != expected_branch
+        or not branch.startswith("floating-loop/worker-")
+        or branch == feature_branch
+    ):
+        return
+    if _git(cwd, ["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"]).returncode == 0:
+        _git(cwd, ["branch", "-D", branch])
+
+
+def _stage_if_trackable(cwd: Path, path: Path) -> bool:
+    """Stage path if it resides inside cwd and is not ignored by .gitignore."""
+    try:
+        rel = path.resolve().relative_to(cwd).as_posix()
+    except ValueError:
+        return False
+    if _git(cwd, ["check-ignore", "-q", "--", rel]).returncode == 0:
+        return False
+    _git(cwd, ["add", "--", rel], check=True)
+    return True
+
+
 def _compute_ready_wave(prd: dict, exhausted_ids: set) -> tuple:
     stories = prd.get("userStories") or []
     passed_ids = {s["id"] for s in stories if s.get("passes") is True}
@@ -224,6 +249,7 @@ async def run_floating_swarm() -> dict:
     max_concurrency = max(1, int(args.get("max_concurrency", 4)))
     allow_implicit_parallel = bool(args.get("allow_implicit_parallel", False))
     max_retries = int(args.get("max_retries_per_story", prd.get("maxRetriesPerStory", 2)))
+    verify_timeout = max(1, int(args.get("verify_timeout", 300)))
     worker_model_default = _normalize_model(str(args.get("worker_model", "pro")), "pro")
     verifier_model = _normalize_model(str(args.get("verifier_model", "pro")), "pro")
     escalate_model = _normalize_model(str(args.get("escalate_model", "pro")), "pro")
@@ -284,10 +310,15 @@ async def run_floating_swarm() -> dict:
         phase(f"Wave {wave_idx}: Implement ({', '.join(s['id'] for s in batch)})")
         log(f"Dispatching {len(batch)} parallel worker(s) from base {base_sha[:12]}")
 
+        expected_branches = {
+            s["id"]: f"floating-loop/worker-{_slug(s['id'])}-w{wave_idx}-a{retry_counts.get(s['id'], 0) + 1}"
+            for s in batch
+        }
+
         def _make_worker(story):
             sid = story["id"]
             attempt = retry_counts.get(sid, 0) + 1
-            worker_branch = f"floating-loop/worker-{_slug(sid)}-w{wave_idx}-a{attempt}"
+            worker_branch = expected_branches[sid]
             story_verify = story.get("verifyCommand") or default_verify
             chosen_model = (
                 escalate_model
@@ -311,18 +342,40 @@ async def run_floating_swarm() -> dict:
                 model=chosen_model,
             )
 
-        impl_results = await parallel(batch, _make_worker)
+        raw_impl_results = await parallel(batch, _make_worker)
         story_by_id = {s["id"]: s for s in batch}
+        impl_results = []
+        for story, raw_res in zip(batch, raw_impl_results):
+            sid = story["id"]
+            if isinstance(raw_res, dict):
+                normalized = dict(raw_res)
+                normalized["storyId"] = sid
+            else:
+                normalized = {"storyId": sid, "branch": "", "summary": "Malformed worker response"}
+            impl_results.append(normalized)
 
-        # Pre-verifier branch & anti-tampering gate: ensure worker branch exists,
+        # Pre-verifier branch & anti-tampering gate: ensure worker used its assigned branch,
         # actually has commits ahead of base_sha, and did not tamper with prd.json!
-        prd_rel = prd_path.resolve().relative_to(cwd).as_posix()
+        try:
+            prd_rel = prd_path.resolve().relative_to(cwd).as_posix()
+        except ValueError:
+            prd_rel = None
         verifiable_results = []
         pre_rejected_verdicts = {}
         for res in impl_results:
             sid = res["storyId"]
-            wbranch = res.get("branch", "")
-            ref_ok = bool(wbranch) and _git(cwd, ["show-ref", "--verify", "--quiet", f"refs/heads/{wbranch}"]).returncode == 0
+            expected_branch = expected_branches[sid]
+            wbranch = str(res.get("branch") or "")
+            if wbranch != expected_branch:
+                pre_rejected_verdicts[sid] = {
+                    "storyId": sid,
+                    "approved": False,
+                    "summary": f"Worker returned unexpected branch `{wbranch}` (expected `{expected_branch}`).",
+                    "findings": [f"Branch mismatch: got `{wbranch}`, expected `{expected_branch}`"],
+                    "missingCriteria": [f"Commit changes to assigned worker branch `{expected_branch}`"],
+                }
+                continue
+            ref_ok = _git(cwd, ["show-ref", "--verify", "--quiet", f"refs/heads/{wbranch}"]).returncode == 0
             if not ref_ok:
                 pre_rejected_verdicts[sid] = {
                     "storyId": sid,
@@ -347,7 +400,7 @@ async def run_floating_swarm() -> dict:
                 for line in _git(cwd, ["diff", "--name-only", f"{base_sha}..{wbranch}"]).stdout.splitlines()
                 if line.strip()
             ]
-            if prd_rel in changed_files:
+            if prd_rel is not None and prd_rel in changed_files:
                 pre_rejected_verdicts[sid] = {
                     "storyId": sid,
                     "approved": False,
@@ -374,7 +427,19 @@ async def run_floating_swarm() -> dict:
             )
 
         verdicts = await parallel(verifiable_results, _make_verifier) if verifiable_results else []
-        verdict_by_id = {**pre_rejected_verdicts, **{v["storyId"]: v for v in verdicts}}
+        verdict_by_id = dict(pre_rejected_verdicts)
+        for res, raw_v in zip(verifiable_results, verdicts):
+            sid = res["storyId"]
+            if isinstance(raw_v, dict):
+                verdict_by_id[sid] = raw_v
+            else:
+                verdict_by_id[sid] = {
+                    "storyId": sid,
+                    "approved": False,
+                    "summary": "Adversarial verifier returned malformed verdict payload.",
+                    "findings": ["Non-object verifier response"],
+                    "missingCriteria": [],
+                }
 
         # Phase C: Sequential Integration, Post-Merge Backpressure & State Persistence
         phase(f"Wave {wave_idx}: Integrate & Gate")
@@ -383,7 +448,8 @@ async def run_floating_swarm() -> dict:
             sid = res["storyId"]
             story = story_by_id[sid]
             verdict = verdict_by_id[sid]
-            wbranch = res["branch"]
+            expected_branch = expected_branches[sid]
+            wbranch = str(res.get("branch") or "")
 
             if not verdict.get("approved"):
                 findings = verdict.get("findings") or []
@@ -395,7 +461,7 @@ async def run_floating_swarm() -> dict:
                 log(f"REJECTED {sid}: {verdict.get('summary')}")
                 retry_counts[sid] = retry_counts.get(sid, 0) + 1
                 retry_feedback[sid] = msg
-                _git(cwd, ["branch", "-D", wbranch])
+                _safe_delete_worker_branch(cwd, expected_branch, expected_branch, feature_branch)
                 if retry_counts[sid] > max_retries:
                     exhausted_ids.add(sid)
                     log(f"CIRCUIT BREAKER: {sid} exceeded max_retries ({max_retries}).")
@@ -411,21 +477,46 @@ async def run_floating_swarm() -> dict:
                     f"Branch `{wbranch}` had a merge conflict against `{feature_branch}`. "
                     "Re-implement cleanly on top of the updated base commit."
                 )
-                _git(cwd, ["branch", "-D", wbranch])
+                _safe_delete_worker_branch(cwd, wbranch, expected_branch, feature_branch)
                 if retry_counts[sid] > max_retries:
                     exhausted_ids.add(sid)
                 continue
 
             story_verify = story.get("verifyCommand") or default_verify
             if story_verify:
-                vproc = subprocess.run(story_verify, shell=True, cwd=str(cwd), capture_output=True, text=True)
-                if vproc.returncode != 0:
-                    tail = ((vproc.stdout or "") + "\n" + (vproc.stderr or ""))[-2500:].strip()
+                verify_failed_msg = ""
+                try:
+                    vproc = subprocess.run(
+                        story_verify,
+                        shell=True,
+                        cwd=str(cwd),
+                        capture_output=True,
+                        text=True,
+                        timeout=verify_timeout,
+                    )
+                    if vproc.returncode != 0:
+                        tail = ((vproc.stdout or "") + "\n" + (vproc.stderr or ""))[-2500:].strip()
+                        verify_failed_msg = (
+                            f"Post-merge `{story_verify}` failed (exit {vproc.returncode}):\n{tail}"
+                        )
+                        log(f"POST-MERGE VERIFY FAILED for {sid} (exit {vproc.returncode}) — reverted merge.")
+                except subprocess.TimeoutExpired as exc:
+                    out = ""
+                    if exc.stdout:
+                        out += exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else exc.stdout
+                    if exc.stderr:
+                        out += "\n" + (exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else exc.stderr)
+                    tail = out[-2500:].strip()
+                    verify_failed_msg = (
+                        f"Post-merge `{story_verify}` timed out after {verify_timeout}s:\n{tail}"
+                    ).strip()
+                    log(f"POST-MERGE VERIFY TIMED OUT for {sid} ({verify_timeout}s) — reverted merge.")
+
+                if verify_failed_msg:
                     _git(cwd, ["reset", "--hard", pre_merge_sha], check=True)
-                    log(f"POST-MERGE VERIFY FAILED for {sid} (exit {vproc.returncode}) — reverted merge.")
                     retry_counts[sid] = retry_counts.get(sid, 0) + 1
-                    retry_feedback[sid] = f"Post-merge `{story_verify}` failed (exit {vproc.returncode}):\n{tail}"
-                    _git(cwd, ["branch", "-D", wbranch])
+                    retry_feedback[sid] = verify_failed_msg
+                    _safe_delete_worker_branch(cwd, wbranch, expected_branch, feature_branch)
                     if retry_counts[sid] > max_retries:
                         exhausted_ids.add(sid)
                     continue
@@ -445,9 +536,11 @@ async def run_floating_swarm() -> dict:
                 res.get("summary", ""),
                 res.get("learnings", ""),
             )
-            _git(cwd, ["add", str(prd_path), str(progress_path)], check=True)
-            _git(cwd, ["commit", "-m", f"chore(floating-loop): mark {sid} verified"], check=True)
-            _git(cwd, ["branch", "-D", wbranch])
+            _stage_if_trackable(cwd, prd_path)
+            _stage_if_trackable(cwd, progress_path)
+            if _git(cwd, ["diff", "--cached", "--quiet"]).returncode != 0:
+                _git(cwd, ["commit", "-m", f"chore(floating-loop): mark {sid} verified"], check=True)
+            _safe_delete_worker_branch(cwd, wbranch, expected_branch, feature_branch)
 
             merged_stories.append(sid)
             wave_merged += 1
