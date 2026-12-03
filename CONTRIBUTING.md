@@ -13,6 +13,7 @@ The repository root **is** the Antigravity plugin (`plugin.json`, `hooks.json`, 
 - `scripts/floating-loop.sh` — Portable bash 3.2+ fresh-context `agy -p --dangerously-skip-permissions` runner (`prd`, `prompt`, and `autoresearch` keep-or-revert modes).
 - `scripts/workflows/floating_swarm.py` — Self-contained Antigravity `run_workflow` script (parallel `workspace="share"` DAG waves + Adversarial Verifier + post-merge backpressure).
 - `skills/` — Four native plugin skills: `floating-loop`, `floating-swarm`, `prd`, `prd-to-loop`.
+- `benchmarks/` — Zero-dependency reproducible `/goal` vs. `floating-loop` benchmark suite (`run_bench.py`, `render_report.py`, `agy_telemetry_wrapper.py`, and 5 scenarios under `benchmarks/scenarios/`). Validate all scenarios offline with `python3 benchmarks/run_bench.py --dry-run`.
 
 ## Key Antigravity Contracts to Preserve
 

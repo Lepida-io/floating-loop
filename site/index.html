@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Floating Loop — Autonomous loops and worktree swarms for Google Antigravity</title>
+  <meta
+    name="description"
+    content="Zero-dependency autonomous Ralph-inspired loops, external Dual-Gate verification, keep-or-revert autoresearch, circuit breakers, and parallel Git worktree DAG swarms built natively for Google Antigravity."
+  />
+  <meta property="og:title" content="Floating Loop for Google Antigravity" />
+  <meta
+    property="og:description"
+    content="External Dual-Gate verification, 3-state circuit breakers, keep-or-revert autoresearch, and parallel Git worktree DAG swarms with zero external dependencies."
+  />
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Floating Loop home">
+        <img src="assets/logo.svg" width="32" height="32" alt="" />
+        <span class="brand-name">floating-loop</span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#modes">Modes</a>
+        <a href="#install">Install</a>
+        <a href="#safety">Safety</a>
+        <a class="nav-repo" href="https://github.com/Lepida-io/floating-loop" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section id="top" class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1>Autonomous loops that verify their own work before they stop.</h1>
+          <p class="lead">
+            A zero-dependency native plugin for Google Antigravity (<code>agy</code>). Floating Loop adds independent shell Dual-Gate checks, 3-state circuit breakers, keep-or-revert autoresearch, and parallel Git worktree DAG swarms on top of Antigravity's hooks and workflows.
+          </p>
+
+          <div class="install-strip" role="region" aria-label="Quick install command">
+            <div class="install-tabs" role="tablist" aria-label="Install method">
+              <button type="button" class="install-tab is-active" role="tab" aria-selected="true" data-cmd="agy plugin install https://github.com/Lepida-io/floating-loop">GitHub</button>
+              <button type="button" class="install-tab" role="tab" aria-selected="false" data-cmd="agy plugin install floating-loop@antigravity-plugins-partners">Marketplace</button>
+              <button type="button" class="install-tab" role="tab" aria-selected="false" data-cmd="agy plugin validate . --strict">Validate</button>
+            </div>
+            <div class="cmd-row">
+              <pre class="cmd-code"><code id="hero-cmd">agy plugin install https://github.com/Lepida-io/floating-loop</code></pre>
+              <button type="button" class="copy-btn" id="hero-copy" data-target="hero-cmd">Copy</button>
+            </div>
+          </div>
+
+          <div class="hero-actions">
+            <a class="btn-primary" href="#benchmarks">Read live benchmarks</a>
+            <a class="btn-secondary" href="https://github.com/Lepida-io/floating-loop" target="_blank" rel="noopener noreferrer">Browse source</a>
+            <a class="btn-secondary" href="https://github.com/Lepida-io/floating-loop/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+          </div>
+
+          <dl class="fact-bar">
+            <div>
+              <dt>Dependencies</dt>
+              <dd>Zero (Python 3.8+ stdlib, bash 3.2+, git)</dd>
+            </div>
+            <div>
+              <dt>Plugin bundle</dt>
+              <dd>4 skills, 1 rule, 2 lifecycle hooks</dd>
+            </div>
+            <div>
+              <dt>License</dt>
+              <dd>MIT</dd>
+            </div>
+          </dl>
+        </div>
+
+        <aside class="loop-panel" aria-label="Execution loop architecture">
+          <div class="panel-head">
+            <span class="panel-title">Control plane</span>
+            <div class="diagram-pills" role="tablist" aria-label="Loop topology preview">
+              <button type="button" class="pill is-active" role="tab" aria-selected="true" data-diagram="dual-gate">Dual-Gate</button>
+              <button type="button" class="pill" role="tab" aria-selected="false" data-diagram="autoresearch">Autoresearch</button>
+              <button type="button" class="pill" role="tab" aria-selected="false" data-diagram="swarm">Worktree DAG</button>
+            </div>
+          </div>
+          <div class="diagram-stage" id="diagram-stage"></div>
+          <p class="diagram-caption" id="diagram-caption"></p>
+        </aside>
+      </div>
+    </section>
+
+    <section id="benchmarks" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>Floating Loop vs. built-in <code>/goal</code></h2>
+          <p class="section-intro">
+            Antigravity already ships <code>/goal</code> and Orchestrator models, so claims need measured numbers. Every benchmark below runs both arms on the same model, same starting git commit, untouched external holdout graders, and full <code>stream-json</code> + <code>transcript.jsonl</code> token accounting (including all parallel worker and verifier subagents).
+          </p>
+        </div>
+
+        <div class="bench-meta" id="bench-meta" aria-live="polite">
+          Loading verified benchmark run...
+        </div>
+
+        <div class="bench-charts" id="bench-charts" aria-label="Benchmark visual summaries"></div>
+
+        <div class="table-wrap">
+          <table class="data-table" id="bench-table">
+            <thead>
+              <tr>
+                <th scope="col">Scenario</th>
+                <th scope="col">Built-in <code>/goal</code></th>
+                <th scope="col"><code>floating-loop</code></th>
+                <th scope="col">What it shows</th>
+              </tr>
+            </thead>
+            <tbody id="bench-tbody">
+              <tr>
+                <td colspan="4" class="muted">Loading benchmark data...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="guidance-split">
+          <div class="guidance-col">
+            <h3>When built-in <code>/goal</code> is enough</h3>
+            <p>
+              Use <code>/goal</code> for quick, interactive single-session tasks where you are watching the session and the whole codebase fits comfortably in one warm context window. It needs zero setup and keeps prompt cache hot.
+            </p>
+          </div>
+          <div class="guidance-col">
+            <h3>When to use <code>floating-loop</code></h3>
+            <p>
+              Reach for <code>floating-loop</code> when completion must be verified outside the model, when a metric loop must automatically revert regressions, when an unattended run needs a hard circuit breaker against runaway spend, or when independent stories should run in parallel Git worktrees.
+            </p>
+          </div>
+        </div>
+
+        <details class="raw-details" id="raw-details">
+          <summary>Inspect raw per-trial telemetry &amp; reproduction command</summary>
+          <div class="raw-body" id="raw-body"></div>
+        </details>
+      </div>
+    </section>
+
+    <section id="modes" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Five execution topologies, one control plane</h2>
+          <p class="section-intro">
+            Pick the lightest mode that matches your task horizon. Every mode shares the same zero-dependency Python core, transcript parser, workspace fingerprinter, and verification discipline.
+          </p>
+        </div>
+
+        <div class="mode-switcher">
+          <div class="mode-list" role="tablist" aria-label="Execution modes" aria-orientation="vertical">
+            <button type="button" class="mode-btn is-active" role="tab" aria-selected="true" data-mode="mode-a">
+              <span class="mode-name">Mode A: In-Session Stop Hook</span>
+              <span class="mode-hint">Interactive test fixing with Dual-Gate &amp; token ceiling</span>
+            </button>
+            <button type="button" class="mode-btn" role="tab" aria-selected="false" data-mode="mode-b">
+              <span class="mode-name">Mode B: Fresh-Context PRD CLI</span>
+              <span class="mode-hint">Overnight multi-story builds with zero context rot</span>
+            </button>
+            <button type="button" class="mode-btn" role="tab" aria-selected="false" data-mode="autoresearch">
+              <span class="mode-name">Mode B2: Autoresearch Keep-or-Revert</span>
+              <span class="mode-hint">Monotonic metric optimization with automatic rollback</span>
+            </button>
+            <button type="button" class="mode-btn" role="tab" aria-selected="false" data-mode="mode-c">
+              <span class="mode-name">Mode C: Worktree DAG Swarm</span>
+              <span class="mode-hint">Parallel isolated worktrees + Adversarial Verifier</span>
+            </button>
+            <button type="button" class="mode-btn" role="tab" aria-selected="false" data-mode="takeover">
+              <span class="mode-name">Mid-Run Ralph Takeover</span>
+              <span class="mode-hint">Migrate Claude, Gemini, or snarktank Ralph loops cleanly</span>
+            </button>
+          </div>
+
+          <div class="mode-detail" id="mode-detail" role="tabpanel">
+            <h3 id="mode-title"></h3>
+            <p id="mode-summary"></p>
+            <ul class="mode-bullets" id="mode-bullets"></ul>
+            <div class="cmd-block">
+              <pre><code id="mode-cmd"></code></pre>
+              <button type="button" class="copy-btn" id="mode-copy" data-target="mode-cmd">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>Install in under a minute</h2>
+          <p class="section-intro">
+            Requires <a href="https://antigravity.google/docs/getting-started/" target="_blank" rel="noopener noreferrer">Google Antigravity CLI (<code>agy</code>)</a>, Python 3.8+, bash 3.2+, and git. No pip packages, jq, or Node runtime needed.
+          </p>
+        </div>
+
+        <ol class="install-steps">
+          <li>
+            <div class="step-body">
+              <h3>Install the plugin</h3>
+              <p>Install directly from GitHub today, or via the Partner Marketplace once published.</p>
+              <div class="cmd-block">
+                <pre><code id="step-1-cmd">agy plugin install https://github.com/Lepida-io/floating-loop</code></pre>
+                <button type="button" class="copy-btn" data-target="step-1-cmd">Copy</button>
+              </div>
+              <p class="step-note">
+                Partner Marketplace ID: <code>floating-loop@antigravity-plugins-partners</code> &middot;
+                <a href="antigravity://customizations/marketplaces/antigravity-plugins-partners/plugins/floating-loop">Open in Antigravity</a> &middot;
+                <a href="https://antigravity.google/docs/marketplace/?plugin=floating-loop#browse-marketplace-plugins" target="_blank" rel="noopener noreferrer">Marketplace catalog</a>
+              </p>
+            </div>
+          </li>
+          <li>
+            <div class="step-body">
+              <h3>Verify registration</h3>
+              <p>Confirm all 4 skills, 1 rule, and 2 hooks are enabled.</p>
+              <div class="cmd-block">
+                <pre><code id="step-2-cmd">agy plugin list</code></pre>
+                <button type="button" class="copy-btn" data-target="step-2-cmd">Copy</button>
+              </div>
+            </div>
+          </li>
+          <li>
+            <div class="step-body">
+              <h3>Start a loop from chat or terminal</h3>
+              <p>Ask <code>agy</code> in plain English to run the <code>prd</code>, <code>prd-to-loop</code>, <code>floating-loop</code>, or <code>floating-swarm</code> skills, or run scripts directly using <code>LOOP_ROOT</code>.</p>
+              <div class="cmd-block">
+                <pre><code id="step-3-cmd">export LOOP_ROOT="${HOME}/.gemini/config/plugins/floating-loop"
+"$LOOP_ROOT/scripts/floating-loop.sh" --mode prd --prd "$LOOP_ROOT/examples/prd.json.example" --dry-run</code></pre>
+                <button type="button" class="copy-btn" data-target="step-3-cmd">Copy</button>
+              </div>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="safety" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Safety guardrails built into the harness</h2>
+          <p class="section-intro">
+            Autonomous loops execute real shell commands across multiple turns. Guardrails live in deterministic Python and shell code outside the model's context.
+          </p>
+        </div>
+
+        <dl class="guard-grid">
+          <div class="guard-item">
+            <dt>Active-loop <code>PreToolUse</code> guard</dt>
+            <dd>Zero-overhead passthrough outside active loops. While a loop is active, blocks <code>rm -rf</code> on <code>/</code>, <code>~</code>, <code>$HOME</code>, or <code>${HOME}</code>, <code>git push --force</code>, unauthorized <code>git reset --hard</code>, and direct edits (including IDE edit tools) on <code>.floating-loop/sessions/</code>.</dd>
+          </div>
+          <div class="guard-item">
+            <dt>Dual-Gate completion verification</dt>
+            <dd>The Stop hook and external CLI runner independently execute your <code>verifyCommand</code> before accepting <code>&lt;promise&gt;</code> tags or <code>passes: true</code>, reverting fabricated completions and feeding failure output back on the next turn.</dd>
+          </div>
+          <div class="guard-item">
+            <dt>3-state circuit breaker</dt>
+            <dd>Computes git workspace fingerprints (tracking untracked files inside new subdirectories while ignoring loop telemetry) and normalized error hashes to transition <code>CLOSED &rarr; HALF_OPEN &rarr; OPEN</code> cleanly on stalls.</dd>
+          </div>
+          <div class="guard-item">
+            <dt>Swarm branch &amp; PRD anti-tampering</dt>
+            <dd>Mode B snapshots and restores <code>prd.json</code> if story IDs or non-target stories are altered. Mode C enforces assigned <code>floating-loop/worker-*</code> branches so rogue outputs can never delete <code>main</code>, isolates transient subagent errors per story, and bounds post-merge verification with <code>verify_timeout</code>.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="assets/logo.svg" width="24" height="24" alt="" />
+        <span>Floating Loop &middot; Built by <a href="https://github.com/Lepida-io" target="_blank" rel="noopener noreferrer">Lepida</a> &middot; MIT License</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/Lepida-io/floating-loop" target="_blank" rel="noopener noreferrer">Repository</a>
+        <a href="https://github.com/Lepida-io/floating-loop/blob/main/docs/BENCHMARKS.md" target="_blank" rel="noopener noreferrer">Full Benchmark Report</a>
+        <a href="https://github.com/Lepida-io/floating-loop/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
+        <a href="https://github.com/Lepida-io/floating-loop/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -10,10 +10,17 @@
 </p>
 
 <p align="center">
+  <a href="https://lepida-io.github.io/floating-loop/"><img src="https://img.shields.io/badge/docs%20%26%20benchmarks-GitHub%20Pages-0284C7.svg" alt="Docs and Benchmarks Site" /></a>
   <a href="https://github.com/Lepida-io/floating-loop/actions/workflows/ci.yml"><img src="https://github.com/Lepida-io/floating-loop/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Antigravity-Native%20Plugin-38BDF8.svg" alt="Google Antigravity Native Plugin" />
   <img src="https://img.shields.io/badge/dependencies-zero%20(Python%203.8%2B%20stdlib)-818CF8.svg" alt="Zero External Dependencies" />
+</p>
+
+<p align="center">
+  <a href="https://lepida-io.github.io/floating-loop/"><strong>Website &amp; Interactive Benchmarks</strong></a> &middot;
+  <a href="docs/BENCHMARKS.md"><strong>Benchmark Report</strong></a> &middot;
+  <a href="https://github.com/Lepida-io/floating-loop/releases"><strong>Releases</strong></a>
 </p>
 
 ---
@@ -33,7 +40,23 @@
 | **Optimization Loops** | Feature tasks only | **Autoresearch Keep-or-Revert Mode** (`results.tsv` + automatic `git reset --hard` on metric regression) |
 | **Retry Intelligence** | Same model every attempt | **Role Hats & Model/Effort Cascade**: steps up model/effort automatically when verification fails |
 | **Active-Loop Safety** | Relies on prompt instructions | **`PreToolUse` Guardrail**: blocks `rm -rf /`, `git push --force`, unauthorized `git reset --hard`, and state tampering |
-| **Upstream Migration** | Start from scratch | **Mid-Run Takeover**: resume active `claude-ralph-loop` or `snarktank/ralph` runs without losing progress |
+| **Upstream Migration** | Start from scratch | **Mid-Run Takeover**: resume active `claude-ralph-loop`, Gemini Ralph, or `snarktank/ralph` runs without losing progress |
+
+### Floating Loop vs. Antigravity Built-in `/goal` (Benchmarks)
+
+<!-- BENCHMARKS:START -->
+Measured live on `agy` `1.5.23` using `gemini-4-neon-high` (1 trial/scenario, untouched external holdout graders, `stream-json` + `transcript.jsonl` telemetry, commit `08574b6`). Full raw data & reproduction steps in [docs/BENCHMARKS.md](docs/BENCHMARKS.md) · [Interactive charts](https://lepida-io.github.io/floating-loop/#benchmarks).
+
+| Scenario | Built-in `/goal` | `floating-loop` | Key Takeaway |
+| --- | --- | --- | --- |
+| **Multi-Story Build** (Mode B: PRD Fresh-Context) | 6/6 · Peak ctx 58.9k · 5m 29s | 6/6 · Peak ctx 56.1k · 14m 41s | Fresh per-story context caps peak window at 56.1k vs 58.9k (5% smaller); warm-cache `/goal` is faster on small greenfield builds |
+| **Edge-Case Gate** (Mode A: Stop Hook + Dual-Gate) | 5/5 · 3m 26s · 74.7k tok | 5/5 · 2m 38s · 63.1k tok | 23% faster and 15% fewer billable tokens with external Dual-Gate test verification |
+| **Autoresearch Opt** (Mode B: Autoresearch) | 412,530 -> 4,964 ops (-98.8%) · timed out (`exit 3`) · Peak 63.2k | 412,530 -> 4,964 ops (-98.8%) · clean (`exit 0`) · Peak 39.2k | Matched optimal ops (`-98.8%`) at 38% smaller peak context (39.2k vs 63.2k), cleanly reverted timed-out turn & exited `0` (while `/goal` timed out mid-turn at `exit 3`) |
+| **Stall Circuit Breaker** (Mode B: 3-State Circuit Breaker) | Stopped (15 steps, no CB) · 2m 24s · 65.7k tok | CB OPEN (exit 2) · 2m 00s · 55.9k tok | Deterministic CB OPEN halt (16% faster, 15% fewer billable tokens vs unguarded `/goal`) |
+| **Parallel DAG Swarm** (Mode C: Worktree DAG Swarm) | 6/6 · 4m 04s · 64.9k tok | 6/6 · 9m 15s · 806.5k tok · 12 subagents | Isolated parallel worktrees + `pro` Adversarial Verifier (12 subagents); sequential `/goal` is faster/cheaper on small 6-file repos |
+
+**Rule of thumb:** Use Antigravity's built-in `/goal` for fast, interactive single-session tasks where you want zero setup. Reach for `floating-loop` when you need **independent shell/verifier backpressure**, **fresh contexts across multi-story PRDs**, **automatic keep-or-revert metric optimization**, **circuit-breaker spend limits**, or **parallel Git worktree DAG waves**.
+<!-- BENCHMARKS:END -->
 
 ---
 
@@ -182,7 +205,10 @@ floating-loop/                          # Native Antigravity plugin root
 │       └── floating_swarm.py           # Native `run_workflow` parallel worktree DAG + verifier
 ├── schemas/prd.schema.json             # JSON Schema for enhanced prd.json
 ├── examples/prd.json.example           # Multi-wave example PRD
-├── tests/                              # Automated unit, hook, swarm, and CLI integration tests
+├── benchmarks/                         # Reproducible `/goal` vs. `floating-loop` benchmark harness & raw JSON results
+├── docs/BENCHMARKS.md                  # Full benchmark methodology, raw per-trial metrics, and reproduction guide
+├── site/                               # Static GitHub Pages site (deployed via `.github/workflows/pages.yml`)
+├── tests/                              # Automated unit, hook, swarm, benchmark, and CLI integration tests
 └── .agents/skills.json                 # Local workspace pointer to root `skills/` (zero duplication)
 ```
 
