@@ -2,14 +2,14 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "floating-loop",
   "displayName": "Floating Loop",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Autonomous Ralph-inspired iterative loops, keep-or-revert autoresearch, and parallel multi-agent worktree swarms built natively for Google Antigravity.",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Lepida",
     "url": "https://github.com/Lepida-io"
   },
-  "homepage": "https://github.com/Lepida-io/floating-loop",
+  "homepage": "https://lepida-io.github.io/floating-loop/",
   "repository": "https://github.com/Lepida-io/floating-loop",
   "license": "MIT",
   "keywords": [

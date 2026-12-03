@@ -5,6 +5,17 @@ All notable changes to `floating-loop` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.3] - 2026-12-03
+
+### Added
+- **Reproducible `/goal` vs. `floating-loop` benchmark suite (`benchmarks/`, `docs/BENCHMARKS.md`, `README.md`)**: Five apples-to-apples live scenarios (`s1` Multi-Story Build, `s2` Edge-Case Dual-Gate, `s3` Autoresearch Keep-or-Revert, `s4` Stall Circuit Breaker, `s5` Parallel DAG Swarm) with untouched external holdout graders, `stream-json` + `transcript.jsonl` telemetry aggregation (including parallel subagents), offline `--dry-run` self-check, unit tests (`tests/test_benchmarks.py`), and Markdown/JSON report rendering (`benchmarks/render_report.py`).
+- **GitHub Pages showcase & interactive benchmarks site (`site/`, `.github/workflows/pages.yml`)**: Static editorial showcase site deployed to `https://lepida-io.github.io/floating-loop/` featuring interactive architecture diagrams, execution-mode command switcher, live benchmark charts rendered from `site/data/benchmarks.json`, and per-trial telemetry explorer.
+
+### Changed
+- **Pipelined & fault-isolated worktree swarm (`scripts/workflows/floating_swarm.py`)**: Pipelined `Implement -> Pre-Verify -> Adversarial Verifier` per story inside `parallel()` with per-story `try/except Exception` fault isolation so a transient subagent error only retries the affected story instead of aborting sibling worktrees in the wave. Added regression coverage in `tests/test_floating_swarm.py`.
+- **Autoresearch prompt pacing (`scripts/prompts/autoresearch.md`)**: Guided optimization turns toward fast, testable incremental hypotheses so high-thinking models commit verified steps before timeout.
+- **Docs, skills & CLI alignment**: Preserved `--model default` retry escalation in `scripts/floating-loop.sh`, fixed `prd-to-loop` `archive-check` ordering before overwriting `prd.json`, resolved hook script paths in `scripts/stop-hook.py`, and aligned `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, and `tests/test_e2e_live.sh`.
+
 ## [0.1.2] - 2026-12-02
 
 ### Fixed
