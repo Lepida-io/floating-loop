@@ -893,6 +893,75 @@ class TestFloatingSwarmWorkflow(unittest.TestCase):
         self.assertTrue(result["allPassed"])
         self.assertTrue(any("POST-MERGE VERIFY TIMED OUT" in line for line in logs))
 
+    def test_transient_verifier_exception_isolated_does_not_abort_sibling_stories(self) -> None:
+        prd = {
+            "project": "FaultIsolationDemo",
+            "branchName": "floating-loop/fault-isolation",
+            "description": "One parallel verifier raises transient error while sibling succeeds",
+            "userStories": [
+                {
+                    "id": "US-001",
+                    "title": "Sibling A",
+                    "description": "Create a.txt",
+                    "acceptanceCriteria": ["a.txt exists"],
+                    "priority": 1,
+                    "dependsOn": [],
+                    "passes": False,
+                },
+                {
+                    "id": "US-002",
+                    "title": "Sibling B",
+                    "description": "Create b.txt",
+                    "acceptanceCriteria": ["b.txt exists"],
+                    "priority": 1,
+                    "dependsOn": [],
+                    "passes": False,
+                },
+            ],
+        }
+        self._write_and_commit_prd(prd)
+        verifier_attempts = {"US-001": 0, "US-002": 0}
+
+        def handler(meta: Dict[str, Any], cwd: Path) -> Dict[str, Any]:
+            sid = parse_story_id(meta["prompt"])
+            if meta["role"].startswith("Implement "):
+                wbranch, base_sha = parse_branch_and_base(meta["prompt"])
+                git(cwd, "checkout", "-B", wbranch, base_sha)
+                fname = "a.txt" if sid == "US-001" else "b.txt"
+                (cwd / fname).write_text(f"{sid}\n", encoding="utf-8")
+                git(cwd, "add", fname)
+                git(cwd, "commit", "-m", f"feat: {sid}")
+                return {
+                    "storyId": sid,
+                    "branch": wbranch,
+                    "commitSha": git(cwd, "rev-parse", "HEAD").stdout.strip(),
+                    "summary": f"Added {fname}",
+                    "filesChanged": [fname],
+                    "checksRun": [],
+                    "selfVerified": True,
+                }
+            verifier_attempts[sid] += 1
+            if sid == "US-002" and verifier_attempts[sid] == 1:
+                raise RuntimeError("agent trajectory was not found")
+            return {
+                "storyId": sid,
+                "approved": True,
+                "summary": "Verified",
+                "findings": [],
+                "missingCriteria": [],
+            }
+
+        result, logs, _ = run_swarm_script(
+            self.repo,
+            {"max_concurrency": 4, "max_retries_per_story": 2, "max_waves": 4},
+            handler,
+        )
+        self.assertTrue(result["allPassed"])
+        self.assertEqual(result["mergedInRun"], ["US-001", "US-002"])
+        self.assertTrue(any("VERIFIER ERROR US-002" in line for line in logs))
+        self.assertTrue((self.repo / "a.txt").is_file())
+        self.assertTrue((self.repo / "b.txt").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

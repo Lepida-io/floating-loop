@@ -309,7 +309,9 @@ async def run_floating_swarm() -> dict:
         base_sha = _git(cwd, ["rev-parse", "HEAD"], check=True).stdout.strip()
         patterns_excerpt = _read_patterns_header(progress_path)
 
-        # Phase A: Parallel isolated worktree implementation
+        # Phase A + B: Pipelined parallel isolated worktree implementation -> pre-verifier -> Adversarial Verifier
+        # Pipelining per story overlaps verification of faster stories with implementation of slower stories,
+        # and catching per-story exceptions prevents a single transient subagent failure from cancelling the wave.
         phase(f"Wave {wave_idx}: Implement ({', '.join(s['id'] for s in batch)})")
         log(f"Dispatching {len(batch)} parallel worker(s) from base {base_sha[:12]}")
 
@@ -317,8 +319,12 @@ async def run_floating_swarm() -> dict:
             s["id"]: f"floating-loop/worker-{_slug(s['id'])}-w{wave_idx}-a{retry_counts.get(s['id'], 0) + 1}"
             for s in batch
         }
+        try:
+            prd_rel = prd_path.resolve().relative_to(cwd).as_posix()
+        except ValueError:
+            prd_rel = None
 
-        def _make_worker(story):
+        async def _run_story_pipeline(story):
             sid = story["id"]
             attempt = retry_counts.get(sid, 0) + 1
             worker_branch = expected_branches[sid]
@@ -337,112 +343,126 @@ async def run_floating_swarm() -> dict:
                 patterns_excerpt=patterns_excerpt,
                 prior_feedback=retry_feedback.get(sid, ""),
             )
-            return agent(
-                prompt=prompt,
-                schema=IMPLEMENTER_SCHEMA,
-                role=f"Implement {sid} (attempt {attempt})",
-                workspace="share",
-                model=chosen_model,
-            )
+            try:
+                raw_res = await agent(
+                    prompt=prompt,
+                    schema=IMPLEMENTER_SCHEMA,
+                    role=f"Implement {sid} (attempt {attempt})",
+                    workspace="share",
+                    model=chosen_model,
+                )
+            except Exception as exc:
+                log(f"WORKER ERROR {sid}: {exc}")
+                return (
+                    {"storyId": sid, "branch": "", "summary": f"Worker agent failed: {exc}"},
+                    {
+                        "storyId": sid,
+                        "approved": False,
+                        "summary": f"Worker agent runtime error: {exc}",
+                        "findings": [str(exc)],
+                        "missingCriteria": ["Retry story implementation after transient agent error"],
+                    },
+                )
 
-        raw_impl_results = await parallel(batch, _make_worker)
-        story_by_id = {s["id"]: s for s in batch}
-        impl_results = []
-        for story, raw_res in zip(batch, raw_impl_results):
-            sid = story["id"]
             if isinstance(raw_res, dict):
-                normalized = dict(raw_res)
-                normalized["storyId"] = sid
+                res = dict(raw_res)
+                res["storyId"] = sid
             else:
-                normalized = {"storyId": sid, "branch": "", "summary": "Malformed worker response"}
-            impl_results.append(normalized)
+                res = {"storyId": sid, "branch": "", "summary": "Malformed worker response"}
 
-        # Pre-verifier branch & anti-tampering gate: ensure worker used its assigned branch,
-        # actually has commits ahead of base_sha, and did not tamper with prd.json!
-        try:
-            prd_rel = prd_path.resolve().relative_to(cwd).as_posix()
-        except ValueError:
-            prd_rel = None
-        verifiable_results = []
-        pre_rejected_verdicts = {}
-        for res in impl_results:
-            sid = res["storyId"]
-            expected_branch = expected_branches[sid]
+            # Pre-verifier branch & anti-tampering gate (read-only git queries; saves verifier tokens on bad branches)
             wbranch = str(res.get("branch") or "")
-            if wbranch != expected_branch:
-                pre_rejected_verdicts[sid] = {
-                    "storyId": sid,
-                    "approved": False,
-                    "summary": f"Worker returned unexpected branch `{wbranch}` (expected `{expected_branch}`).",
-                    "findings": [f"Branch mismatch: got `{wbranch}`, expected `{expected_branch}`"],
-                    "missingCriteria": [f"Commit changes to assigned worker branch `{expected_branch}`"],
-                }
-                continue
-            ref_ok = _git(cwd, ["show-ref", "--verify", "--quiet", f"refs/heads/{wbranch}"]).returncode == 0
-            if not ref_ok:
-                pre_rejected_verdicts[sid] = {
-                    "storyId": sid,
-                    "approved": False,
-                    "summary": f"Worker branch `{wbranch}` does not exist in repository.",
-                    "findings": [f"Missing branch ref: {wbranch}"],
-                    "missingCriteria": ["Commit changes to dedicated worker branch"],
-                }
-                continue
+            if wbranch != worker_branch:
+                return (
+                    res,
+                    {
+                        "storyId": sid,
+                        "approved": False,
+                        "summary": f"Worker returned unexpected branch `{wbranch}` (expected `{worker_branch}`).",
+                        "findings": [f"Branch mismatch: got `{wbranch}`, expected `{worker_branch}`"],
+                        "missingCriteria": [f"Commit changes to assigned worker branch `{worker_branch}`"],
+                    },
+                )
+            if _git(cwd, ["show-ref", "--verify", "--quiet", f"refs/heads/{wbranch}"]).returncode != 0:
+                return (
+                    res,
+                    {
+                        "storyId": sid,
+                        "approved": False,
+                        "summary": f"Worker branch `{wbranch}` does not exist in repository.",
+                        "findings": [f"Missing branch ref: {wbranch}"],
+                        "missingCriteria": ["Commit changes to dedicated worker branch"],
+                    },
+                )
             ahead = _git(cwd, ["rev-list", "--count", f"{base_sha}..{wbranch}"]).stdout.strip()
             if not ahead.isdigit() or int(ahead) == 0:
-                pre_rejected_verdicts[sid] = {
-                    "storyId": sid,
-                    "approved": False,
-                    "summary": f"Worker branch `{wbranch}` has zero commits ahead of base {base_sha[:12]}.",
-                    "findings": ["No commits produced on worker branch"],
-                    "missingCriteria": ["Implement story and commit changes"],
-                }
-                continue
+                return (
+                    res,
+                    {
+                        "storyId": sid,
+                        "approved": False,
+                        "summary": f"Worker branch `{wbranch}` has zero commits ahead of base {base_sha[:12]}.",
+                        "findings": ["No commits produced on worker branch"],
+                        "missingCriteria": ["Implement story and commit changes"],
+                    },
+                )
             changed_files = [
                 line.strip()
                 for line in _git(cwd, ["diff", "--name-only", f"{base_sha}..{wbranch}"]).stdout.splitlines()
                 if line.strip()
             ]
             if prd_rel is not None and prd_rel in changed_files:
-                pre_rejected_verdicts[sid] = {
-                    "storyId": sid,
-                    "approved": False,
-                    "summary": f"Worker modified `{prd_rel}` directly (forbidden in parallel swarm mode).",
-                    "findings": [f"Forbidden modification to {prd_rel}"],
-                    "missingCriteria": ["Do not modify prd.json inside worker branches"],
-                }
-                continue
-            verifiable_results.append(res)
+                return (
+                    res,
+                    {
+                        "storyId": sid,
+                        "approved": False,
+                        "summary": f"Worker modified `{prd_rel}` directly (forbidden in parallel swarm mode).",
+                        "findings": [f"Forbidden modification to {prd_rel}"],
+                        "missingCriteria": ["Do not modify prd.json inside worker branches"],
+                    },
+                )
 
-        # Phase B: Parallel Adversarial Verifier Gate
-        phase(f"Wave {wave_idx}: Adversarial Verify ({len(verifiable_results)} branch(es))")
+            # Independent Adversarial Verifier starts immediately once this worker's branch passes pre-checks
+            v_prompt = _build_verifier_prompt(story, res, base_sha, story_verify)
+            try:
+                raw_v = await agent(
+                    prompt=v_prompt,
+                    schema=VERIFIER_SCHEMA,
+                    role=f"Adversarial Verifier {sid}",
+                    workspace="inherit",
+                    model=verifier_model,
+                )
+            except Exception as exc:
+                log(f"VERIFIER ERROR {sid}: {exc}")
+                return (
+                    res,
+                    {
+                        "storyId": sid,
+                        "approved": False,
+                        "summary": f"Adversarial verifier runtime error: {exc}",
+                        "findings": [str(exc)],
+                        "missingCriteria": ["Retry story after transient verifier error"],
+                    },
+                )
 
-        def _make_verifier(res):
-            story = story_by_id[res["storyId"]]
-            story_verify = story.get("verifyCommand") or default_verify
-            prompt = _build_verifier_prompt(story, res, base_sha, story_verify)
-            return agent(
-                prompt=prompt,
-                schema=VERIFIER_SCHEMA,
-                role=f"Adversarial Verifier {res['storyId']}",
-                workspace="inherit",
-                model=verifier_model,
-            )
-
-        verdicts = await parallel(verifiable_results, _make_verifier) if verifiable_results else []
-        verdict_by_id = dict(pre_rejected_verdicts)
-        for res, raw_v in zip(verifiable_results, verdicts):
-            sid = res["storyId"]
             if isinstance(raw_v, dict):
-                verdict_by_id[sid] = raw_v
-            else:
-                verdict_by_id[sid] = {
+                return res, raw_v
+            return (
+                res,
+                {
                     "storyId": sid,
                     "approved": False,
                     "summary": "Adversarial verifier returned malformed verdict payload.",
                     "findings": ["Non-object verifier response"],
                     "missingCriteria": [],
-                }
+                },
+            )
+
+        story_outcomes = await parallel(batch, _run_story_pipeline)
+        story_by_id = {s["id"]: s for s in batch}
+        impl_results = [pair[0] for pair in story_outcomes]
+        verdict_by_id = {pair[0]["storyId"]: pair[1] for pair in story_outcomes}
 
         # Phase C: Sequential Integration, Post-Merge Backpressure & State Persistence
         phase(f"Wave {wave_idx}: Integrate & Gate")
