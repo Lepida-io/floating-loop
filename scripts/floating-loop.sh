@@ -29,6 +29,7 @@ MODEL="gemini-4-neon-high"
 MODEL_EXPLICIT=0
 EFFORT=""
 ESCALATE_MODEL="gemini-4-neon-xhigh"
+ESCALATE_MODEL_EXPLICIT=0
 ESCALATE_EFFORT=""
 NO_CASCADE=0
 PRINT_TIMEOUT="0s"
@@ -64,7 +65,9 @@ MODEL ROUTING & SAFETY:
   --model <name>                   Base Antigravity model passed to `agy --model`
                                    (default: gemini-4-neon-high; pass 'default' to inherit CLI setting)
   --effort <level>                 Base effort (low|medium|high|xhigh|max)
-  --escalate-model <name>          Model to switch to on failed story retry (default: gemini-4-neon-xhigh)
+  --escalate-model <name>          Model to switch to on failed retry (default: gemini-4-neon-xhigh
+                                   when using the default model; ignored if --model was overridden
+                                   unless --escalate-model is also passed)
   --escalate-effort <level>        Effort to switch to on failed story retry (default: auto step-up)
   --no-cascade                     Disable automatic model/effort escalation on retry
   --print-timeout <duration>       Per-iteration timeout for `agy --print-timeout` (default: 0s)
@@ -115,7 +118,7 @@ while [[ $# -gt 0 ]]; do
     --effort)
       require_arg "$1" "$#"; EFFORT="$2"; shift 2 ;;
     --escalate-model)
-      require_arg "$1" "$#"; ESCALATE_MODEL="$2"; shift 2 ;;
+      require_arg "$1" "$#"; ESCALATE_MODEL="$2"; ESCALATE_MODEL_EXPLICIT=1; shift 2 ;;
     --escalate-effort)
       require_arg "$1" "$#"; ESCALATE_EFFORT="$2"; shift 2 ;;
     --no-cascade)
@@ -347,7 +350,7 @@ print("\x1f".join(fields))
     local eff_verify="${VERIFY_CMD:-${story_verify:-$prd_verify}}"
 
     if [[ "$story_retry" -gt 0 && "$NO_CASCADE" -eq 0 ]]; then
-      if [[ -n "$ESCALATE_MODEL" && "$ESCALATE_MODEL" != "default" ]]; then
+      if [[ -n "$ESCALATE_MODEL" && "$ESCALATE_MODEL" != "default" && ( "$ESCALATE_MODEL_EXPLICIT" -eq 1 || "$MODEL_EXPLICIT" -eq 0 ) ]]; then
         eff_model="$ESCALATE_MODEL"
       fi
       if [[ -n "$ESCALATE_EFFORT" ]]; then
@@ -380,6 +383,11 @@ print("\x1f".join(fields))
         echo ""
         echo "## Independent Verification Command"
         echo "Run and satisfy before marking passes=true: \`$eff_verify\`"
+      fi
+      if [[ "$COMPLETION_PROMISE" != "COMPLETE" ]]; then
+        echo ""
+        echo "## Custom Completion Promise"
+        echo "When ALL stories in \`prd.json\` pass, end your final response with \`<promise>$COMPLETION_PROMISE</promise>\` instead of \`<promise>COMPLETE</promise>\`."
       fi
       if [[ "$i" -eq 1 ]] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
         local dirty_takeover
@@ -601,7 +609,9 @@ run_prompt_mode() {
     local eff_model="$MODEL"
     local eff_effort="$EFFORT"
     if [[ "$retry_count" -gt 0 && "$NO_CASCADE" -eq 0 ]]; then
-      [[ -n "$ESCALATE_MODEL" && "$ESCALATE_MODEL" != "default" ]] && eff_model="$ESCALATE_MODEL"
+      if [[ -n "$ESCALATE_MODEL" && "$ESCALATE_MODEL" != "default" && ( "$ESCALATE_MODEL_EXPLICIT" -eq 1 || "$MODEL_EXPLICIT" -eq 0 ) ]]; then
+        eff_model="$ESCALATE_MODEL"
+      fi
       if [[ -n "$ESCALATE_EFFORT" ]]; then
         eff_effort="$ESCALATE_EFFORT"
       elif [[ -n "$eff_effort" ]]; then

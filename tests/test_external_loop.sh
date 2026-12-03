@@ -319,7 +319,23 @@ python3 -c 'import json; d=json.load(open("'"$REPO6/prd.json"'")); d["userStorie
   --agy-bin "$MOCK_CASC" >/dev/null
 
 ! grep -q -- "--model pro" "$TMP_ROOT/casc-args.log" || fail "--no-cascade should NOT escalate model"
-pass "Test 6: Model/effort escalation cascade and --no-cascade override"
+
+# Explicit --model default without --escalate-model must NOT hijack retries to gemini-4-neon-xhigh
+rm -f "$TMP_ROOT/casc-count" "$TMP_ROOT/casc-args.log" "$REPO6/app.txt"
+python3 -c 'import json; d=json.load(open("'"$REPO6/prd.json"'")); d["userStories"][0]["passes"]=False; json.dump(d, open("'"$REPO6/prd.json"'","w"))'
+"$RUNNER" \
+  --mode prd \
+  --cwd "$REPO6" \
+  --prd "$REPO6/prd.json" \
+  --model default \
+  --effort low \
+  --max-iterations 4 \
+  --sleep 0 \
+  --agy-bin "$MOCK_CASC" >/dev/null
+
+! grep -q -- "--model" "$TMP_ROOT/casc-args.log" || fail "--model default without --escalate-model must inherit CLI model on retry too"
+tail -n 1 "$TMP_ROOT/casc-args.log" | grep -q -- "--effort medium" || fail "Expected effort to still escalate low -> medium on retry"
+pass "Test 6: Model/effort escalation cascade, --model default preservation, and --no-cascade override"
 
 # ---------------------------------------------------------------------------
 # Test 7: Multi-story DAG ordering (US-001 -> US-002) + branch-change archiving

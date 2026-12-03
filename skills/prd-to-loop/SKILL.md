@@ -22,7 +22,7 @@ Conforms to `schemas/prd.schema.json` (see `examples/prd.json.example` for a ful
   "description": "Concise feature summary",
   "verifyCommand": "npm run typecheck && npm test",
   "defaultEffort": "medium",
-  "maxRetriesPerStory": 3,
+  "maxRetriesPerStory": 2,
   "userStories": [
     {
       "id": "US-001",
@@ -45,35 +45,32 @@ Conforms to `schemas/prd.schema.json` (see `examples/prd.json.example` for a ful
 
 ## Conversion Rules
 
-1. **Archive Previous Runs First**:
-   If `prd.json` already exists in the workspace with a **different** `branchName`, archive the prior run before overwriting:
-   ```bash
-   python3 <LOOP_ROOT>/scripts/loop-ctl.py archive-check --cwd "<workspace>" --prd prd.json --progress progress.txt
-   ```
-2. **One Iteration Per Story**:
+1. **One Iteration Per Story**:
    Split any story that cannot be described in 2–3 sentences. Prefer 4–10 crisp stories over 2 giant ones.
-3. **Explicit DAG Dependencies (`dependsOn`)**:
+2. **Explicit DAG Dependencies (`dependsOn`)**:
    - Order foundational stories (schemas, migrations, shared types) at `priority: 1` with `dependsOn: []`.
    - Mark independent downstream stories (e.g., API endpoint vs. UI card) with the same prerequisite `dependsOn: ["US-001"]` and non-overlapping `filesHint` so `floating-swarm` can execute them in parallel worktrees!
    - Never create cycles or forward dependencies.
-4. **Mechanical Backpressure (`verifyCommand`)**:
+3. **Mechanical Backpressure (`verifyCommand`)**:
    - Always inspect the workspace (`package.json`, `pyproject.toml`, `Makefile`, `Cargo.toml`, `go.mod`) to populate a real, working top-level `verifyCommand` (and optional per-story `verifyCommand`).
-5. **Role Hats & Routing**:
+4. **Role Hats & Routing**:
    - Assign `hat` (`architect`, `implementer`, `ui`, `tester`, `refactorer`) to sharpen each iteration's system focus.
    - Optionally set `effort` (`medium` for routine work, `high` for complex integration) or `model` overrides where helpful.
-6. **Objective Acceptance Criteria**:
+5. **Objective Acceptance Criteria**:
    - Replace vague phrases ("works well", "good UX") with checkable facts.
    - Include `"Typecheck and tests pass"` (or project equivalent) on every story.
    - Include `"Verify in browser using Antigravity browser tools"` on every UI story.
-7. **Always Start Clean**:
+6. **Always Start Clean**:
    - Every new story starts with `"passes": false` and `"notes": ""`.
+   - If an existing `prd.json` for a **different** `branchName` is already present and you want to keep a copy of it, back it up before overwriting; then run `archive-check` right after writing the new `prd.json` (below) to archive and reset `progress.txt`.
 
-## Mandatory Validation Gate
+## Mandatory Validation & Archive Gate
 
-After writing `prd.json`, ALWAYS validate both schema and DAG wave structure:
+After writing `prd.json`, ALWAYS validate both schema and DAG wave structure, and run `archive-check` (which compares the new `prd.json`'s `branchName` against `.floating-loop/.last-branch` to archive any prior `progress.txt`):
 
 ```bash
 python3 <LOOP_ROOT>/scripts/loop-ctl.py validate-prd prd.json --strict
+python3 <LOOP_ROOT>/scripts/loop-ctl.py archive-check --cwd "<workspace>" --prd prd.json --progress progress.txt
 python3 <LOOP_ROOT>/scripts/loop-ctl.py next-wave prd.json
 ```
 

@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # LIVE End-to-End Test Suite for Floating Loop using the REAL `agy` CLI (no mocks!).
 #
-# Runs three isolated live tests inside temporary git repositories in /tmp without
+# Runs four isolated live test suites inside temporary git repositories in /tmp without
 # modifying ~/.gemini/config or this repository:
-#   E2E 1: Real Antigravity Stop hook + workspace plugin discovery (.agents/plugins/)
-#          + claim-pending + real transcript.jsonl + Dual-Gate verifyCmd
-#   E2E 2: Real `scripts/floating-loop.sh --mode prd` (2-story DAG + Dual-Gate verify)
-#   E2E 3: Real `scripts/floating-loop.sh --mode autoresearch` (O(n^2) -> O(n) keep-or-revert)
+#   E2E 1:  Real Antigravity Stop hook + workspace plugin discovery (.agents/plugins/)
+#           + claim-pending + real transcript.jsonl + Dual-Gate verifyCmd
+#   E2E 2:  Real `scripts/floating-loop.sh --mode prd` (2-story DAG + Dual-Gate verify)
+#   E2E 3:  Real `scripts/floating-loop.sh --mode autoresearch` (O(n^2) -> O(n) keep-or-revert)
+#   E2E 4A/B: Real mid-run takeover of claude-ralph-loop and snarktank/ralph
 #
 # Usage:
-#   bash tests/test_e2e_live.sh [--model gemini-4-neon-low] [--timeout 120s]
+#   bash tests/test_e2e_live.sh [--model gemini-4-neon-low] [--timeout 180s] [--only all|stop|prd|autoresearch|takeover]
 
 set -euo pipefail
 
@@ -27,7 +28,7 @@ while [[ $# -gt 0 ]]; do
     --timeout) TIMEOUT="$2"; shift 2 ;;
     --only) ONLY="$2"; shift 2 ;;
     -h|--help)
-      echo "Usage: bash tests/test_e2e_live.sh [--model <agy-model>] [--timeout 120s] [--only all|stop|prd|autoresearch|takeover]"
+      echo "Usage: bash tests/test_e2e_live.sh [--model <agy-model>] [--timeout 180s] [--only all|stop|prd|autoresearch|takeover]"
       exit 0
       ;;
     *) echo "Unknown arg: $1" >&2; exit 1 ;;

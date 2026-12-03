@@ -692,7 +692,7 @@ def archive_previous_run_if_branch_changed(
     progress_path: Path,
     cwd: Path,
 ) -> Optional[Path]:
-    """Archive existing prd.json & progress.txt if branchName changed since last tracked run."""
+    """Archive existing progress.txt and reset it if prd.json's branchName changed since last tracked run."""
     prd = load_json_file(prd_path)
     if not prd:
         return None

@@ -42,11 +42,11 @@
 | Mode | Best For | Context | Entrypoint |
 | --- | --- | --- | --- |
 | **Mode A — In-Session `Stop` Hook** | Fast interactive bug-fixing & test polishing | Shared session (with token ceiling) | `hooks.json` + `scripts/loop-ctl.py start` |
-| **Mode B — Fresh-Context CLI (`prd` / `prompt`)** | Multi-story overnight feature builds | Fresh `agy -p` per iteration (zero rot) | `./scripts/floating-loop.sh --mode prd` |
-| **Mode B — Autoresearch** | Optimizing latency, bundle size, score, or benchmarks | Fresh `agy -p` + keep-or-revert | `./scripts/floating-loop.sh --mode autoresearch` |
+| **Mode B — Fresh-Context CLI (`prd` / `prompt`)** | Multi-story overnight feature builds | Fresh `agy -p` per iteration (zero rot) | `scripts/floating-loop.sh --mode prd` |
+| **Mode B — Autoresearch** | Optimizing latency, bundle size, score, or benchmarks | Fresh `agy -p` + keep-or-revert | `scripts/floating-loop.sh --mode autoresearch` |
 | **Mode C — Worktree DAG Swarm** | Large PRDs with independent parallelizable stories | Isolated `workspace="share"` worktrees | `floating-swarm` skill -> `floating_swarm.py` |
 | **Mode D — Live `/swarm` Playbook** | Exploratory, cross-cutting epics needing coordination | Shared Antigravity `/swarm` board | `floating-swarm` skill |
-| **Takeover** | Migrating an in-progress `claude-ralph-loop` or `snarktank/ralph` run | Preserves state, branch & `progress.txt` | `scripts/loop-ctl.py takeover` |
+| **Takeover** | Migrating an in-progress `claude-ralph-loop`, Gemini Ralph, or `snarktank/ralph` run | Preserves state, branch & `progress.txt` | `scripts/loop-ctl.py takeover` |
 
 ---
 
@@ -57,21 +57,21 @@
 - Python `3.8+` (stdlib only — no `pip install`, `jq`, or Node required)
 - `bash` 3.2+ and `git`
 
+### Install from GitHub (Available Immediately)
+
+```bash
+agy plugin install https://github.com/Lepida-io/floating-loop
+```
+
 ### Install from the Antigravity Plugin Marketplace
 
-Partner install id: `floating-loop@antigravity-plugins-partners`
+Partner install id: `floating-loop@antigravity-plugins-partners` *(submitted for Partner Marketplace review; use GitHub install above if not yet live in your catalog)*
 
 ```bash
 agy plugin install floating-loop@antigravity-plugins-partners
 ```
 
-Or open [Floating Loop in the Antigravity Marketplace](antigravity://customizations/marketplaces/antigravity-plugins-partners/plugins/floating-loop) (**Customizations → Marketplace**). The catalog card is on the [Marketplace plugins page](https://antigravity.google/docs/marketplace/?plugin=floating-loop#browse-marketplace-plugins).
-
-### Install from GitHub
-
-```bash
-agy plugin install https://github.com/Lepida-io/floating-loop
-```
+Or open [Floating Loop in the Antigravity Marketplace](antigravity://customizations/marketplaces/antigravity-plugins-partners/plugins/floating-loop) (**Customizations → Marketplace**). Once listed, the catalog card appears on the [Marketplace plugins page](https://antigravity.google/docs/marketplace/?plugin=floating-loop#browse-marketplace-plugins).
 
 ### Local Development / Clone
 
@@ -107,6 +107,8 @@ python3 "$LOOP_ROOT/scripts/loop-ctl.py" start \
   --verify-cmd "pytest -q" \
   --prompt "Fix all failing tests in tests/auth/ without skipping any assertions."
 ```
+*(Omit `--conversation-id` when arming from a separate terminal — the loop is saved to `pending.json` and automatically claimed by the first `Stop` hook within 60 minutes.)*
+
 Monitor, reset, or stop at any time:
 ```bash
 python3 "$LOOP_ROOT/scripts/loop-ctl.py" status --cwd "$(pwd)"
@@ -119,7 +121,7 @@ python3 "$LOOP_ROOT/scripts/loop-ctl.py" reset-cb --cwd "$(pwd)"
 # Preview assembled prompt & command without side effects
 "$LOOP_ROOT/scripts/floating-loop.sh" --mode prd --prd "$LOOP_ROOT/examples/prd.json.example" --dry-run
 
-# Run overnight PRD loop (auto-escalates model/effort on verification failure)
+# Run overnight PRD loop (defaults to gemini-4-neon-high -> gemini-4-neon-xhigh on retry; pass --model default to inherit CLI setting)
 "$LOOP_ROOT/scripts/floating-loop.sh" \
   --mode prd \
   --prd prd.json \
@@ -140,13 +142,13 @@ python3 "$LOOP_ROOT/scripts/loop-ctl.py" reset-cb --cwd "$(pwd)"
 Improvements are kept and logged to `results.tsv`; regressions or broken tests are automatically reverted via `git reset --hard`.
 
 ### 5. Mid-Run Takeover from Upstream Ralph Loops
-Resume an in-progress `claude-ralph-loop` (`.claude/ralph-loop.local.md`) or `snarktank/ralph` (`prd.json` + `progress.txt`) run directly in Antigravity:
+Resume an in-progress `claude-ralph-loop` (`.claude/ralph-loop.local.md`), Gemini Ralph (`.gemini/ralph-loop.local.md`), or `snarktank/ralph` (`prd.json` + `progress.txt`) run directly in Antigravity:
 ```bash
 python3 "$LOOP_ROOT/scripts/loop-ctl.py" takeover \
   --cwd "$(pwd)" \
   --verify-cmd "npm run typecheck && npm test"
 ```
-- Imports exact `iteration`, `max_iterations`, `completion_promise`, and prompt from `.claude/ralph-loop.local.md` (archiving the old file so hooks never collide).
+- Imports exact `iteration`, `max_iterations`, `completion_promise`, and prompt from `.claude/ralph-loop.local.md` or `.gemini/ralph-loop.local.md` (archiving the old file so hooks never collide).
 - Preserves existing `progress.txt`, `ralph/<feature>` branch, and `passes: true` stories from `snarktank/ralph`, surfaces interrupted uncommitted edits and `CLAUDE.md` notes, and auto-serializes legacy `dependsOn`-less PRDs inside `floating_swarm.py`.
 
 ### 6. Parallel Worktree DAG Swarm (Mode C — `run_workflow`)
@@ -173,7 +175,7 @@ floating-loop/                          # Native Antigravity plugin root
 │   ├── loop_core.py                    # Shared stdlib-only Python 3 core (zero external deps)
 │   ├── stop-hook.py                    # Antigravity Stop hook (Dual-Gate + CB + context ceiling)
 │   ├── guard-hook.py                   # Active-loop PreToolUse safety guard
-│   ├── loop-ctl.py                     # CLI: start, status, cancel, reset-cb, takeover, waves
+│   ├── loop-ctl.py                     # CLI: start, status, cancel, reset-cb, takeover, validate-prd, next-story, next-wave
 │   ├── floating-loop.sh                # External fresh-context agy -p runner (prd/prompt/autoresearch)
 │   ├── prompts/                        # Iteration, autoresearch, and role-hat prompt templates
 │   └── workflows/
@@ -188,8 +190,8 @@ floating-loop/                          # Native Antigravity plugin root
 
 ## Safety & Security
 
-- **Active-Loop `PreToolUse` Guardrail**: Zero-overhead passthrough outside active loops; during an active loop, blocks catastrophic `rm -rf`, `git push --force`, unauthorized `git reset --hard`, and direct `.floating-loop/sessions/` edits.
-- **PRD Anti-Tampering**: Snapshots `prd.json` before every iteration and restores it if story IDs are removed, corrupted, or non-target stories are marked complete.
+- **Active-Loop `PreToolUse` Guardrail**: Zero-overhead passthrough outside active loops; during an active loop, blocks catastrophic `rm -rf` on `/`, `~`, `$HOME`, or `${HOME}`, `git push --force`, unauthorized `git reset --hard`, direct edits (including IDE edit tools) on `.floating-loop/sessions/`, and unguarded shell operations on `.floating-loop/`.
+- **PRD Anti-Tampering & Swarm Branch Safety**: Mode B snapshots `prd.json` before every iteration and restores it if story IDs are removed, corrupted, or non-target stories are marked complete. Mode C enforces assigned `floating-loop/worker-*` branches, rejects worker edits to `prd.json`, and bounds post-merge verification via `verify_timeout`.
 - **Bounded Execution**: Always configure `--max-iterations` and `--cb-threshold`. Run unattended `--dangerously-skip-permissions` loops (Mode B) only on dedicated feature branches or isolated sandboxes.
 
 See [SECURITY.md](SECURITY.md) for full details and vulnerability reporting.
@@ -204,7 +206,7 @@ Offline strict plugin validation, syntax checks, Python unit/hook/swarm tests, a
 bash tests/run_all.sh
 ```
 
-Live end-to-end tests against the real `agy` CLI (Stop hook + Dual-Gate, external PRD loop, and Autoresearch keep-or-revert):
+Live end-to-end tests against the real `agy` CLI (Stop hook + Dual-Gate, external PRD loop, Autoresearch keep-or-revert, and mid-run upstream Ralph takeover):
 
 ```bash
 bash tests/test_e2e_live.sh --model gemini-4-neon-low

@@ -38,8 +38,8 @@
     "maxRetriesPerStory": {
       "type": "integer",
       "minimum": 0,
-      "default": 3,
-      "description": "Maximum verification/repair retries allowed per story before halting or escalating."
+      "default": 2,
+      "description": "Maximum verification/repair retries allowed per story in swarm mode (floating_swarm.py) before marking the story exhausted."
     },
     "userStories": {
       "type": "array",

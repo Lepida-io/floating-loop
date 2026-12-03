@@ -51,24 +51,27 @@ Call `run_workflow`:
   ```json
   {
     "prd_path": "prd.json",
-    "max_waves": 8,
+    "max_waves": 10,
     "max_concurrency": 4,
     "max_retries_per_story": 2,
+    "verify_timeout": 300,
     "worker_model": "pro",
     "verifier_model": "pro",
     "escalate_model": "pro",
+    "allow_implicit_parallel": false,
     "dry_run": false
   }
   ```
 
 ### What `floating_swarm.py` Does Per Wave
-1. **Wave Planning**: Computes all unblocked stories (`passes: false`, all `dependsOn` satisfied), capped at `max_concurrency`.
+1. **Wave Planning**: Computes all unblocked stories (`passes: false`, all `dependsOn` satisfied), capped at `max_concurrency`. Legacy PRDs without any `dependsOn` fields are auto-serialized to `max_concurrency=1` in priority order unless `allow_implicit_parallel: true` is set.
 2. **Parallel Isolated Worktrees (`workspace="share"`)**: Spawns one Implementer agent per story on a unique worker branch (`floating-loop/worker-<id>-w<wave>-a<attempt>`). Workers never edit `prd.json` or `progress.txt`.
-3. **Adversarial Verifier Gate (`model="pro"`)**: Spawns an independent Verifier per worker branch to audit the exact `git diff <base>..<worker_branch>`, check every acceptance criterion, and reject skipped/weakened tests or incomplete logic.
-4. **Sequential Integration & Backpressure**:
+3. **Pre-Verifier Anti-Tampering Gate**: Confirms each worker used its exact assigned worker branch, produced commits ahead of base, and did not modify `prd.json` before spending verifier tokens (and refuses to delete any branch outside the assigned worker ref).
+4. **Adversarial Verifier Gate (`model="pro"`)**: Spawns an independent Verifier per verified worker branch to audit the exact `git diff <base>..<worker_branch>`, check every acceptance criterion, and reject skipped/weakened tests or incomplete logic.
+5. **Sequential Integration & Backpressure**:
    - Approved branches merge via `git merge --no-ff` onto `prd.json`'s `branchName`.
-   - Runs `verifyCommand` post-merge; failures revert the merge (`git reset --hard`) and queue the story for retry with failure feedback + `escalate_model`.
-   - Passing merges update `prd.json` (`passes: true`), append learnings to `progress.txt`, commit cleanly, and prune the worker branch.
+   - Runs `verifyCommand` post-merge (bounded by `verify_timeout`, default `300s`); failures or timeouts revert the merge (`git reset --hard`) and queue the story for retry with failure feedback + `escalate_model`.
+   - Passing merges update `prd.json` (`passes: true`), append learnings to `progress.txt`, commit trackable (non-gitignored) state files cleanly, and prune the worker branch.
 
 ---
 

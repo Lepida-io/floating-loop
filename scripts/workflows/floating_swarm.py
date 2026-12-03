@@ -6,11 +6,14 @@ Run via Antigravity's `run_workflow` tool:
         Description="Run Floating Loop parallel DAG swarm on prd.json",
         Args={
             "prd_path": "prd.json",
-            "max_waves": 8,
+            "max_waves": 10,
             "max_concurrency": 4,
-            "worker_model": "inherit",
+            "max_retries_per_story": 2,
+            "verify_timeout": 300,
+            "worker_model": "pro",
             "verifier_model": "pro",
             "escalate_model": "pro",
+            "allow_implicit_parallel": False,
             "dry_run": False,
         },
     )

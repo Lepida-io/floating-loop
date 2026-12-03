@@ -26,7 +26,7 @@ Pick the simplest mode that matches the task's horizon and parallelism:
 | Independent parallelizable stories in `prd.json` (`dependsOn` DAG) | **Mode C: `run_workflow` Worktree DAG** | See skill `floating-swarm` (`scripts/workflows/floating_swarm.py`) |
 | Exploratory, cross-cutting epic needing live peer debate & UI board | **Mode D: Live `/swarm` Coordinator** | See skill `floating-swarm` (`/swarm` playbook) |
 
-> **Script location**: Resolve `LOOP_ROOT` as the directory containing this plugin (two levels up from this `SKILL.md`: `../../scripts/`).
+> **Script location**: Resolve `LOOP_ROOT` as the plugin root directory (two levels up from this skill's directory: `../../scripts/`).
 
 ---
 
@@ -73,7 +73,7 @@ python3 <LOOP_ROOT>/scripts/loop-ctl.py reset-cb --cwd "<workspace_path>" --conv
 
 ### Active-Loop Safety Guardrail (`PreToolUse`)
 
-While a loop is `active` for your `conversationId`, `scripts/guard-hook.py` automatically blocks direct edits/deletes on `.floating-loop/sessions/`, catastrophic `rm -rf` on `/` or `~`, `git push --force`, and `git reset --hard` (unless `--allow-reset` was set). Outside active loops, it is a silent no-op.
+While a loop is `active` for your `conversationId` (or a fresh `pending.json` session exists), `scripts/guard-hook.py` automatically blocks direct edits/deletes on `.floating-loop/sessions/` (including IDE file-edit tools), unguarded shell operations on `.floating-loop/`, catastrophic `rm -rf` on `/`, `~`, `$HOME`, or `${HOME}`, `git push --force`, and `git reset --hard` (unless `--allow-reset` was set). Outside active loops, it is a silent no-op.
 
 ---
 
@@ -101,7 +101,7 @@ Each iteration launches a fresh `agy --dangerously-skip-permissions -p="..."` pr
      --escalate-model gemini-4-neon-xhigh \
      --cb-threshold 3
    ```
-   *(Pass `--model claude-opus-5-5-high` or `--model gemini-4-carbon-high` to override, or `--model default` to inherit your ambient CLI setting.)*
+   *(Pass `--model claude-opus-5-5-high` or `--model gemini-4-carbon-high` to override, or `--model default` to inherit your ambient CLI setting. When `--model` is explicitly overridden, retries keep your chosen model unless you also pass `--escalate-model`.)*
 
 ### Raw Prompt Fresh-Context Mode
 

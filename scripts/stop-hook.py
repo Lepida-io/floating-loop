@@ -110,16 +110,16 @@ def main() -> int:
         return 0
 
     if term_reason and term_reason != "NO_TOOL_CALL":
-        if term_reason in NON_CONTINUABLE_REASONS or term_reason != "":
-            state["status"] = "paused"
-            state["pauseReason"] = (
-                f"Runtime stopped with terminationReason={term_reason}. "
-                "Resume with loop-ctl.py reset-cb or switch to scripts/floating-loop.sh for fresh context."
-            )
-            state["updatedAt"] = utc_now_iso()
-            atomic_write_json(state_path, state)
-            log_err(state["pauseReason"])
-            return 0
+        state["status"] = "paused"
+        state["pauseReason"] = (
+            f"Runtime stopped with terminationReason={term_reason}. "
+            f"Resume with `python3 \"{SCRIPT_DIR / 'loop-ctl.py'}\" reset-cb --cwd \"{cwd}\" --conversation-id \"{conversation_id}\"` "
+            f"or switch to `{SCRIPT_DIR / 'floating-loop.sh'}` for fresh context."
+        )
+        state["updatedAt"] = utc_now_iso()
+        atomic_write_json(state_path, state)
+        log_err(state["pauseReason"])
+        return 0
 
     # 2. If background tasks are still running, let reactive wakeup handle it instead of double-injecting
     if payload.get("fullyIdle") is False:
@@ -143,8 +143,8 @@ def main() -> int:
         state["lastContextTokens"] = tr.total_context_tokens
         state["pauseReason"] = (
             f"Context ceiling reached ({tr.total_context_tokens:,} >= {max_ctx_tokens:,} tokens). "
-            "Run /compact or switch to scripts/floating-loop.sh for fresh-context execution, "
-            "then resume with loop-ctl.py reset-cb if continuing in-session."
+            f"Run /compact or switch to `{SCRIPT_DIR / 'floating-loop.sh'}` for fresh-context execution, "
+            f"then resume with `python3 \"{SCRIPT_DIR / 'loop-ctl.py'}\" reset-cb --cwd \"{cwd}\" --conversation-id \"{conversation_id}\"` if continuing in-session."
         )
         state["updatedAt"] = utc_now_iso()
         atomic_write_json(state_path, state)
@@ -226,7 +226,7 @@ def main() -> int:
         atomic_write_json(state_path, state)
         log_err(
             f"{state['pauseReason']} Inspect workspace and run "
-            f"`python3 scripts/loop-ctl.py reset-cb --cwd \"{cwd}\" --conversation-id \"{conversation_id}\"` to resume."
+            f"`python3 \"{SCRIPT_DIR / 'loop-ctl.py'}\" reset-cb --cwd \"{cwd}\" --conversation-id \"{conversation_id}\"` to resume."
         )
         return 0
 
